@@ -1,0 +1,62 @@
+[build-system]
+requires = ["setuptools>=69", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "lockdrill"
+version = "0.1.0b1"
+description = "Rehearse PostgreSQL migrations in disposable databases under concurrent load: locks, app compatibility and recovery, with evidence."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
+authors = [{ name = "velutinous" }]
+keywords = ["postgresql", "migrations", "locks", "schema", "devops", "testing"]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Environment :: Console",
+  "Intended Audience :: Developers",
+  "Operating System :: POSIX :: Linux",
+  "Operating System :: MacOS",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: Database",
+  "Topic :: Software Development :: Testing",
+]
+dependencies = [
+  "psycopg[binary]>=3.2,<4",
+  "pglast>=7,<9",
+  "PyYAML>=6,<7",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "ruff>=0.6"]
+
+[project.urls]
+Homepage = "https://github.com/velutinous/lockdrill"
+Documentation = "https://github.com/velutinous/lockdrill#readme"
+Issues = "https://github.com/velutinous/lockdrill/issues"
+Changelog = "https://github.com/velutinous/lockdrill/blob/main/CHANGELOG.md"
+
+[project.scripts]
+lockdrill = "lockdrill.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+lockdrill = ["report/viewer.html", "templates/starter/*", "templates/starter/*/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["integration: needs Docker and pulls postgres images"]
+
+[tool.ruff]
+line-length = 200
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "B", "I"]
+ignore = ["E731", "B008", "E501"]

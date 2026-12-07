@@ -1,0 +1,115 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unit:
+    name: Lint and unit tests (Python ${{ matrix.python }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: pip install -e ".[dev]"
+      - run: ruff check src tests examples
+      - run: pytest -m "not integration" -q
+
+  integration:
+    name: Integration (${{ matrix.image }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ["postgres:15", "postgres:17", "postgres:19"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install -e ".[dev]"
+      - run: docker pull ${{ matrix.image }}
+      - run: pytest -m integration -v
+        env:
+          LOCKDRILL_TEST_IMAGE: ${{ matrix.image }}
+          LOCKDRILL_TEST_SCALE: "0.5"
+      - name: No containers left behind
+        if: always()
+        run: test -z "$(docker ps -aq --filter label=io.lockdrill=1)"
+
+  package:
+    name: Build and test the wheel from a clean install
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install build && python -m build
+      - name: Install the wheel into a fresh virtualenv and rehearse a demo scenario
+        run: |
+          python -m venv /tmp/clean
+          /tmp/clean/bin/pip install dist/*.whl
+          cd /tmp && /tmp/clean/bin/lockdrill --version
+          /tmp/clean/bin/lockdrill doctor
+          /tmp/clean/bin/lockdrill init /tmp/starter
+          /tmp/clean/bin/lockdrill lint /tmp/starter
+          /tmp/clean/bin/lockdrill rehearse /tmp/starter --out /tmp/starter-run --fail-on never
+          test -s /tmp/starter-run/report.html
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+
+  docker:
+    name: Container image
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t lockdrill:ci .
+      - name: Run a demo scenario inside compose (no Docker socket)
+        run: |
+          mkdir -p runs && chmod 777 runs
+          docker compose up -d postgres
+          docker compose run --rm lockdrill rehearse examples/orders/1-blocking.yaml --dsn-env LOCKDRILL_DSN --out /work/runs/1-blocking --fail-on never
+          test -s runs/1-blocking/report.html
+          docker compose down -v
+
+  demo:
+    name: Demo reports (all five scenarios)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    if: github.event_name != 'pull_request'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install -e .
+      - run: |
+          for s in 1-blocking 2-lock-queue 3-rename 4-staged 5-failure; do
+            lockdrill rehearse examples/orders/$s.yaml --out demo-reports/$s --fail-on never
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: demo-reports
+          path: demo-reports/

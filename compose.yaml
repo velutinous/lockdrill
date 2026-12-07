@@ -1,0 +1,28 @@
+# Run the demo scenarios with no Docker socket: Lockdrill talks to a throwaway
+# PostgreSQL service that exists only for this compose project.
+#
+#   docker compose run --rm lockdrill rehearse examples/orders/1-blocking.yaml --dsn-env LOCKDRILL_DSN --out /work/runs/1-blocking
+#   docker compose down -v
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: lockdrill
+      POSTGRES_PASSWORD: lockdrill-demo-only
+      POSTGRES_DB: postgres
+    command: ["postgres", "-c", "shared_buffers=128MB", "-c", "max_parallel_maintenance_workers=0"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U lockdrill -d postgres"]
+      interval: 1s
+      retries: 30
+    tmpfs: ["/var/lib/postgresql"]
+  lockdrill:
+    build: .
+    image: lockdrill:0.1.0b1
+    depends_on:
+      postgres: {condition: service_healthy}
+    environment:
+      LOCKDRILL_DSN: postgresql://lockdrill:lockdrill-demo-only@postgres:5432/postgres
+    volumes:
+      - ./runs:/work/runs
+    profiles: ["cli"]

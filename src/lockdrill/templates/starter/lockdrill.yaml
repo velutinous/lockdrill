@@ -1,0 +1,50 @@
+# Lockdrill lab file. Docs: https://github.com/velutinous/lockdrill/blob/main/docs/LAB_FILE.md
+version: 1
+name: starter
+postgres:
+  image: postgres:17          # match your production major version
+
+schema: schema.sql            # the schema as it is in production today (version 1)
+migrations:
+  framework: golang-migrate
+  dir: migrations
+  current: 1                  # rehearse every migration after version 1
+
+dataset:                      # synthetic only: never real records
+  seed: 1
+  tables:
+    accounts:
+      rows: 200000
+      columns:
+        email: {gen: email}
+        plan: {gen: choice, values: [free, pro, team], weights: [80, 15, 5]}
+        created_at: {gen: timestamp, start: "2024-01-01", end: "2026-01-01"}
+
+workload:                     # what the running app does during the deploy
+  clients: 4
+  operations:
+    - name: read-account
+      sql: SELECT id, plan FROM accounts WHERE id = %(id)s
+      params: {id: {gen: ref, table: accounts, column: id}}
+    - name: change-plan
+      kind: write
+      sql: UPDATE accounts SET plan = %(plan)s WHERE id = %(id)s
+      params:
+        id: {gen: ref, table: accounts, column: id}
+        plan: {gen: choice, values: [free, pro]}
+
+apps:
+  - name: current
+    role: previous
+    checks: checks/app.sql    # named queries the current app version runs
+
+invariants:
+  - name: every account has an email
+    sql: SELECT count(*) FROM accounts WHERE email IS NULL
+    expect: 0
+    when: both
+
+recovery: [transaction, down, restore]
+limits:
+  total_timeout: 10m
+  max_lock_wait: 500ms

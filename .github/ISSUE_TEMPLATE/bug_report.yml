@@ -1,0 +1,26 @@
+name: Bug report
+description: Something Lockdrill did wrong
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations: {required: true}
+  - type: textarea
+    id: repro
+    attributes:
+      label: Lab file and migration that reproduce it
+      description: Please make it minimal and synthetic. Never paste real data or credentials.
+      render: yaml
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      placeholder: "lockdrill 0.1.0b1, postgres:17, Python 3.13, Docker 27"
+    validations: {required: true}
+  - type: textarea
+    id: output
+    attributes:
+      label: Console output or report.md
+      render: text

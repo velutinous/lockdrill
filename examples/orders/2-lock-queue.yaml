@@ -1,0 +1,27 @@
+# Scenario 2: an instant ALTER that still stalls traffic, because it queues
+# behind a long-running report and everything else queues behind it.
+extends: base.yaml
+name: "2 · Lock queue behind a long report"
+migrations: {dir: migrations/2-lock-queue}
+workload:
+  warmup: 1500ms
+  operations:
+    - name: view-order
+      kind: read
+      weight: 5
+      sql: >-
+        SELECT o.id, o.status, o.total_cents, c.name
+        FROM orders o JOIN customers c ON c.id = o.customer_id WHERE o.id = %(id)s
+      params: {id: {gen: ref, table: orders, column: id}}
+    - name: place-order
+      kind: write
+      weight: 2
+      sql: INSERT INTO orders (customer_id, status, total_cents) VALUES (%(cid)s, 'pending', %(total)s)
+      params:
+        cid: {gen: ref, table: customers, column: id}
+        total: {gen: int, min: 199, max: 99999}
+    - name: monthly-report
+      kind: read
+      dedicated: true       # one extra client runs this back to back
+      hold: 3s              # ...and keeps its transaction open for 3 s
+      sql: SELECT status, count(*), sum(total_cents) FROM orders GROUP BY status

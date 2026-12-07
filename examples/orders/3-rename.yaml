@@ -1,0 +1,13 @@
+# Scenario 3: a column change that the previous application version cannot survive.
+extends: base.yaml
+name: "3 · Rename breaks the running app"
+migrations: {dir: migrations/3-rename}
+apps:
+  - name: v1
+    role: previous
+    command: ["{python}", "-m", "orders_app.contract", "--version", "v1"]
+    timeout: 30s
+  - name: v2
+    role: next
+    command: ["{python}", "-m", "orders_app.contract", "--version", "v2"]
+    timeout: 30s

@@ -1,0 +1,87 @@
+{
+  "runs": [
+    {
+      "statements": {
+        "2_index_orders_status#0": 0.7176
+      },
+      "blocked_max": 0.703,
+      "p95_during": {
+        "customer-orders": 0.67,
+        "place-order": 709.95,
+        "sign-up": 1.79,
+        "update-status": 718.4,
+        "view-order": 0.7
+      },
+      "problems": 1,
+      "dataset": "c5ce2b4275d558f3",
+      "postgres": "PostgreSQL 17.12 (Debian 17.12-1.pgdg13+1) on x86_64-pc-linux-gnu"
+    },
+    {
+      "statements": {
+        "2_index_orders_status#0": 0.5855
+      },
+      "blocked_max": 0.601,
+      "p95_during": {
+        "customer-orders": 2.51,
+        "place-order": 573.1,
+        "sign-up": 1.91,
+        "update-status": 572.96,
+        "view-order": 2.15
+      },
+      "problems": 1,
+      "dataset": "c5ce2b4275d558f3",
+      "postgres": "PostgreSQL 17.12 (Debian 17.12-1.pgdg13+1) on x86_64-pc-linux-gnu"
+    },
+    {
+      "statements": {
+        "2_index_orders_status#0": 0.6457
+      },
+      "blocked_max": 0.652,
+      "p95_during": {
+        "customer-orders": 1.73,
+        "place-order": 642.41,
+        "sign-up": 1.45,
+        "update-status": 642.49,
+        "view-order": 1.51
+      },
+      "problems": 1,
+      "dataset": "c5ce2b4275d558f3",
+      "postgres": "PostgreSQL 17.12 (Debian 17.12-1.pgdg13+1) on x86_64-pc-linux-gnu"
+    },
+    {
+      "statements": {
+        "2_index_orders_status#0": 0.7081
+      },
+      "blocked_max": 0.702,
+      "p95_during": {
+        "customer-orders": 1.81,
+        "place-order": 699.83,
+        "update-status": 706.45,
+        "view-order": 1.66
+      },
+      "problems": 1,
+      "dataset": "c5ce2b4275d558f3",
+      "postgres": "PostgreSQL 17.12 (Debian 17.12-1.pgdg13+1) on x86_64-pc-linux-gnu"
+    },
+    {
+      "statements": {
+        "2_index_orders_status#0": 0.8361
+      },
+      "blocked_max": 0.853,
+      "p95_during": {
+        "customer-orders": 2.17,
+        "place-order": 834.24,
+        "sign-up": 0.91,
+        "update-status": 835.34,
+        "view-order": 1.7
+      },
+      "problems": 1,
+      "dataset": "c5ce2b4275d558f3",
+      "postgres": "PostgreSQL 17.12 (Debian 17.12-1.pgdg13+1) on x86_64-pc-linux-gnu"
+    }
+  ],
+  "host": {
+    "platform": "linux",
+    "cpus": 4
+  }
+}

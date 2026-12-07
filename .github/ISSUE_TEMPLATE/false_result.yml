@@ -1,0 +1,20 @@
+name: Wrong or misleading finding
+description: A rule fired wrongly, missed something, or a result was put in the wrong bucket
+labels: [rules]
+body:
+  - type: input
+    id: rule
+    attributes:
+      label: Rule or check (e.g. LD004, failure recovery)
+  - type: textarea
+    id: sql
+    attributes:
+      label: The SQL
+      render: sql
+    validations: {required: true}
+  - type: textarea
+    id: why
+    attributes:
+      label: Why it is wrong
+      description: Link the PostgreSQL documentation or show the observed behaviour if you can.
+    validations: {required: true}

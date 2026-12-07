@@ -1,0 +1,41 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; media-src 'self'; style-src 'unsafe-inline'">
+<title>Lockdrill: rehearse PostgreSQL migrations under load</title><style>
+:root{--bg:#f7f8fa;--fg:#1b1f24;--mut:#5b6573;--card:#fff;--bd:#e3e7ec;--red:#d1242f;--amber:#b7791f;--green:#1a7f37;--blue:#0b5cad}
+@media (prefers-color-scheme:dark){:root{--bg:#0e1116;--fg:#e6edf3;--mut:#9aa6b2;--card:#161b22;--bd:#2b323b;--red:#ff7b72;--amber:#e3b341;--green:#56d364;--blue:#79c0ff}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.55 system-ui,-apple-system,Segoe UI,sans-serif}
+main{max-width:1040px;margin:0 auto;padding:40px 22px 60px}
+.label{display:inline-block;border:1px solid var(--amber);color:var(--amber);border-radius:999px;padding:2px 12px;font-size:13px;font-weight:600}
+h1{font-size:40px;margin:14px 0 6px;letter-spacing:-.02em}.lead{font-size:19px;color:var(--mut);max-width:760px}
+code{font:14px ui-monospace,Menlo,Consolas,monospace;background:var(--card);border:1px solid var(--bd);border-radius:6px;padding:1px 6px}
+.btns a{display:inline-block;margin:14px 10px 0 0;padding:9px 16px;border-radius:8px;border:1px solid var(--bd);color:var(--fg);text-decoration:none;font-weight:600;background:var(--card)}.btns a.pri{background:var(--blue);border-color:var(--blue);color:#fff}
+video{width:100%;border-radius:12px;border:1px solid var(--bd);margin:28px 0 6px;background:#000}.cap{color:var(--mut);font-size:14px}
+h2{margin:40px 0 12px}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px}
+.card{display:block;background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:18px;color:inherit;text-decoration:none}.card:hover{border-color:var(--blue)}
+.card h3{margin:2px 0 6px;font-size:17px}.card p{margin:0 0 12px;color:var(--mut);font-size:14.5px}.n{font:700 13px ui-monospace,monospace;color:var(--mut)}
+.counts{display:flex;flex-wrap:wrap;gap:6px;font-size:12.5px;font-weight:600}.counts span{border-radius:999px;padding:1px 9px;border:1px solid var(--bd)}
+.p{color:var(--red)}.s{color:var(--amber)}.ok{color:var(--green)}.i{color:var(--mut)}
+ul{padding-left:20px}li{margin:4px 0}footer{margin-top:48px;color:var(--mut);font-size:14px}a{color:var(--blue)}
+</style></head><body><main>
+<span class="label">Static demo · example reports only · nothing runs on this page</span>
+<h1>Lockdrill</h1>
+<p class="lead">Rehearse PostgreSQL migrations in a disposable database, under a concurrent synthetic workload, before they reach production. It records who waited on which lock and for how long, runs the previous and next app versions' checks, and tests rollback, down-migration and restore paths separately.</p>
+<div class="btns"><a class="pri" href="https://github.com/velutinous/lockdrill">Source on GitHub</a><a href="https://github.com/velutinous/lockdrill/releases">Beta release</a><a href="https://github.com/velutinous/lockdrill#install">Install</a></div>
+<video poster="images/2-lock-queue-top.png" src="demo/lockdrill-demo.mp4" controls muted playsinline preload="metadata"></video>
+<div class="cap">A real run of scenario 2 (terminal output replayed at 4× speed), then its report.</div>
+<h2>Example reports</h2>
+<p>Each report below is the unedited output of <code>lockdrill rehearse</code> on the bundled demo app (PostgreSQL 17, 650,000 synthetic rows, 6 clients). Open one and hover the timeline.</p>
+<div class="grid"><a class="card" href="demo/reports/1-blocking.html"><div class="n">1</div><h3>A migration that blocks concurrent writes</h3><p>CREATE INDEX (not CONCURRENTLY) on orders while six clients read and write.</p>
+<div class="counts"><span class="p">1 observed problem</span><span class="s">1 static</span><span class="ok">10 passed</span><span class="i">0 inconclusive</span></div></a><a class="card" href="demo/reports/2-lock-queue.html"><div class="n">2</div><h3>The lock queue</h3><p>A fast ADD COLUMN waits behind a long report transaction, and every client queues behind it.</p>
+<div class="counts"><span class="p">2 observed problems</span><span class="s">1 static</span><span class="ok">10 passed</span><span class="i">0 inconclusive</span></div></a><a class="card" href="demo/reports/3-rename.html"><div class="n">3</div><h3>A change the previous app version can&#x27;t handle</h3><p>RENAME COLUMN name TO full_name: app v1 fails, v2 needs the migration first.</p>
+<div class="counts"><span class="p">3 observed problems</span><span class="s">2 static</span><span class="ok">9 passed</span><span class="i">1 inconclusive</span></div></a><a class="card" href="demo/reports/4-staged.html"><div class="n">4</div><h3>The safe staged alternative</h3><p>Expand: add the column, sync trigger, batched backfill, CREATE INDEX CONCURRENTLY.</p>
+<div class="counts"><span class="p">0 observed problems</span><span class="s">0 static</span><span class="ok">11 passed</span><span class="i">3 inconclusive</span></div></a><a class="card" href="demo/reports/5-failure.html"><div class="n">5</div><h3>A failed migration and its recovery</h3><p>A unique index fails on duplicate data, leaves an INVALID index and a dirty version; recovery is rehearsed.</p>
+<div class="counts"><span class="p">2 observed problems</span><span class="s">0 static</span><span class="ok">8 passed</span><span class="i">3 inconclusive</span></div></a></div>
+<h2>Reading these</h2>
+<ul>
+<li>Results are kept in four separate groups: problems observed in the run, static risk indicators from parsing the SQL, checks that passed, and inconclusive results. There is no single score.</li>
+<li>Durations come from a small synthetic dataset on a 4-vCPU machine. They show the shape of the problem (who waited, for what), not how long production would stall.</li>
+<li>A static risk that was not reproduced is reported as inconclusive, never as safe.</li>
+</ul>
+<footer>Lockdrill 0.1.0b1 · Apache-2.0 · This page is static HTML hosted on GitHub Pages. Lockdrill itself runs on your machine or in CI.</footer>
+</main></body></html>

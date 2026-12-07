@@ -1,0 +1,101 @@
+# Shared by every scenario file here (they "extend" this file).
+version: 1
+postgres:
+  image: postgres:17
+  memory: 1g
+  cpus: "2"
+  settings:
+    shared_buffers: 128MB
+    maintenance_work_mem: 64MB
+    max_parallel_maintenance_workers: "0"
+
+schema: schema.sql
+migrations:
+  framework: golang-migrate
+  current: 1            # schema.sql is version 1
+
+dataset:
+  seed: 20261207
+  tables:
+    customers:
+      rows: 50000
+      columns:
+        name: {gen: name}
+        email: {gen: email}
+        created_at: {gen: timestamp, start: "2023-01-01", end: "2026-11-30"}
+    orders:
+      rows: 600000
+      columns:
+        customer_id: {gen: ref, table: customers, column: id}
+        status: {gen: choice, values: [pending, paid, shipped, cancelled], weights: [10, 55, 30, 5]}
+        total_cents: {gen: int, min: 199, max: 250000}
+        external_ref: {gen: pattern, format: "EXT-{n}", min: 1, max: 4000000, null_fraction: 0.2}
+        created_at: {gen: timestamp, start: "2024-01-01", end: "2026-11-30"}
+
+# Traffic from the CURRENT application version (v1) while the migration runs.
+workload:
+  clients: 6
+  warmup: 2s
+  cooldown: 2s
+  statement_timeout: 8s
+  think_time: 5ms
+  seed: 7
+  operations:
+    - name: view-order
+      kind: read
+      weight: 5
+      sql: >-
+        SELECT o.id, o.status, o.total_cents, c.name
+        FROM orders o JOIN customers c ON c.id = o.customer_id WHERE o.id = %(id)s
+      params: {id: {gen: ref, table: orders, column: id}}
+    - name: customer-orders
+      kind: read
+      weight: 3
+      sql: SELECT id, status, total_cents FROM orders WHERE customer_id = %(cid)s ORDER BY created_at DESC LIMIT 20
+      params: {cid: {gen: ref, table: customers, column: id}}
+    - name: place-order
+      kind: write
+      weight: 2
+      sql: INSERT INTO orders (customer_id, status, total_cents, external_ref) VALUES (%(cid)s, 'pending', %(total)s, %(ref)s)
+      params:
+        cid: {gen: ref, table: customers, column: id}
+        total: {gen: int, min: 199, max: 99999}
+        ref: {gen: uuid}
+    - name: update-status
+      kind: write
+      weight: 2
+      sql: UPDATE orders SET status = %(s)s, updated_at = now() WHERE id = %(id)s
+      params:
+        id: {gen: ref, table: orders, column: id}
+        s: {gen: choice, values: [paid, shipped]}
+    - name: sign-up
+      kind: write
+      weight: 1
+      sql: INSERT INTO customers (name, email) VALUES (%(name)s, %(email)s)
+      params:
+        name: {gen: name}
+        email: {gen: pattern, format: "load-{n}@example.test", min: 1, max: 999999999}
+
+apps:
+  - name: v1
+    role: previous
+    command: ["{python}", "-m", "orders_app.contract", "--version", "v1"]
+    timeout: 30s
+
+invariants:
+  - name: every order has a customer
+    sql: SELECT count(*) FROM orders o LEFT JOIN customers c ON c.id = o.customer_id WHERE c.id IS NULL
+    expect: 0
+    when: both
+  - name: no negative totals
+    sql: SELECT count(*) FROM orders WHERE total_cents < 0
+    expect: 0
+    when: both
+
+recovery: [transaction, down, restore]
+
+limits:
+  total_timeout: 10m
+  statement_timeout: 2m
+  max_lock_wait: 500ms
+  sample_interval: 50ms

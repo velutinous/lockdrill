@@ -1,0 +1,23 @@
+# Scenario 4: the safe staged alternative to scenario 3 (expand, backfill in
+# batches, index concurrently). Contract (dropping "name") is a later release.
+extends: base.yaml
+name: "4 · Staged rename (expand/backfill)"
+migrations: {dir: migrations/4-staged}
+invariants:
+  - name: every order has a customer
+    sql: SELECT count(*) FROM orders o LEFT JOIN customers c ON c.id = o.customer_id WHERE c.id IS NULL
+    expect: 0
+    when: both
+  - name: full_name backfilled and in sync
+    sql: SELECT count(*) FROM customers WHERE full_name IS DISTINCT FROM name
+    expect: 0
+    when: after
+apps:
+  - name: v1
+    role: previous
+    command: ["{python}", "-m", "orders_app.contract", "--version", "v1"]
+    timeout: 30s
+  - name: v2
+    role: next
+    command: ["{python}", "-m", "orders_app.contract", "--version", "v2"]
+    timeout: 30s

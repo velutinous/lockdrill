@@ -1,0 +1,4 @@
+# Scenario 5: a migration that fails part-way, and the recovery path that works.
+extends: base.yaml
+name: "5 · Failed unique index + recovery"
+migrations: {dir: migrations/5-failure}

@@ -1,0 +1,4 @@
+# Scenario 1: a migration that blocks concurrent writes.
+extends: base.yaml
+name: "1 · CREATE INDEX blocks writes"
+migrations: {dir: migrations/1-blocking}
