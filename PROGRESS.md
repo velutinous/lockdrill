@@ -32,7 +32,12 @@ artifacts and checksums, and static demo reports on GitHub Pages.
   (index.html plus the five unedited example reports).
 - Release assets: wheel, sdist, demo-reports zip and SHA256SUMS.
 - Launch-post drafts written for Luca's review (not posted).
-- Repository velutinous/lockdrill created in Chrome on 2026-12-07.
+- Published on 2026-12-07 through Chrome: repository
+  https://github.com/velutinous/lockdrill, GitHub Pages demo
+  https://velutinous.github.io/lockdrill/ and the v0.1.0b1 pre-release
+  https://github.com/velutinous/lockdrill/releases/tag/v0.1.0b1 with the
+  wheel, sdist, demo-reports zip and SHA256SUMS (GitHub's asset digests
+  match the checksums).
 
 ## Important decisions
 
@@ -59,18 +64,21 @@ artifacts and checksums, and static demo reports on GitHub Pages.
 - Bench: five runs of scenario 1; spread in docs/BENCHMARKS.md.
 - **Not run locally:** the container image build (Docker Hub rate-limited
   this machine's anonymous pulls of python:3.13-slim) and integration tests
-  on postgres 15/19. CI covers both; see the release notes for the CI result.
+  on postgres 15/19. CI covers both.
+- CI on GitHub (run 2, commit 52ee688): all 9 jobs passed: unit tests on
+  Python 3.11/3.12/3.13, integration on postgres 15/17/19, clean wheel
+  install, container image build plus compose run, all five demo scenarios.
+- The released wheel, downloaded from the release URL into a fresh venv,
+  installs and `lockdrill doctor` passes.
 
 ## Remaining blockers
 
-- Publishing must go through Chrome on Luca's computer (the rule for this
-  project). It depends on that computer being awake and connected.
+None for the beta.
 
 ## Next concrete action
 
-Upload the source tree through Chrome, check that CI is green, enable Pages
-from /docs, then create the v0.1.0b1 pre-release with the wheel, the sdist,
-the demo reports and SHA256SUMS.
+Collect feedback on false results from the beta, then start the Flyway
+adapter (backlog item 1).
 
 ## Backlog (bounded)
 
