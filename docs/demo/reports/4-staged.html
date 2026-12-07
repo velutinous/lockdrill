@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:">
+<title>Lockdrill: 4 · Staged rename (expand/backfill) (no problems observed)</title>
+<style>
+:root{--bg:#f6f7f9;--panel:#fff;--ink:#17191c;--muted:#5d6570;--line:#e3e6ea;--soft:#eef1f4;
+--red:#cf222e;--red-bg:#ffebe9;--amber:#9a6700;--amber-bg:#fff8c5;--green:#1a7f37;--green-bg:#dafbe1;--grey:#57606a;--grey-bg:#eaeef2;
+--read:#2f6fde;--write:#8250df;--accent:#0b5cad;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1115;--panel:#171a20;--ink:#e6e8eb;--muted:#9aa3ad;--line:#2a2f37;--soft:#1f242b;
+--red:#ff7b72;--red-bg:#3b1618;--amber:#e3b341;--amber-bg:#3a2e0b;--green:#56d364;--green-bg:#12301b;--grey:#9aa3ad;--grey-bg:#232830;--read:#6ea8ff;--write:#b58cff;--accent:#6ea8ff}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{background:var(--panel);border-bottom:1px solid var(--line);padding:20px 28px}
+header .brand{font:600 12px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+h1{font-size:22px;margin:4px 0 6px}
+h2{font-size:16px;margin:0 0 12px}
+h3{font-size:14px;margin:16px 0 8px}
+main{max-width:1280px;margin:0 auto;padding:20px 28px 60px}
+.meta{color:var(--muted);display:flex;flex-wrap:wrap;gap:6px 18px}
+.meta b{color:var(--ink);font-weight:600}
+.verdict{display:inline-block;padding:2px 10px;border-radius:999px;font-weight:600;font-size:13px;vertical-align:middle;margin-left:8px}
+.v-problems{background:var(--red-bg);color:var(--red)}.v-ok{background:var(--green-bg);color:var(--green)}.v-inc{background:var(--grey-bg);color:var(--grey)}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:18px 20px;margin-top:18px}
+.buckets{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:18px}
+@media (max-width:900px){.buckets{grid-template-columns:1fr 1fr}}
+.bucket{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px;border-top:4px solid var(--c)}
+.bucket .n{font-size:28px;font-weight:700;color:var(--c)}
+.bucket .l{font-weight:600}
+.bucket .d{color:var(--muted);font-size:12.5px}
+.items{list-style:none;margin:0;padding:0}
+.items li{border-top:1px solid var(--line);padding:9px 0}
+.items li:first-child{border-top:0}
+.items .t{font-weight:600}
+.items .x{color:var(--muted)}
+.tag{display:inline-block;font:600 11px var(--mono);padding:1px 6px;border-radius:4px;margin-right:6px;vertical-align:1px}
+.t-red{background:var(--red-bg);color:var(--red)}.t-amber{background:var(--amber-bg);color:var(--amber)}.t-green{background:var(--green-bg);color:var(--green)}.t-grey{background:var(--grey-bg);color:var(--grey)}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+@media (max-width:900px){.cols{grid-template-columns:1fr}}
+.cols .card{margin-top:0}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--muted);font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.03em}
+code,pre,.mono{font-family:var(--mono);font-size:12.5px}
+pre{background:var(--soft);padding:8px 10px;border-radius:6px;white-space:pre-wrap;word-break:break-word;margin:4px 0}
+.sql{max-width:520px}
+#timeline{width:100%;overflow:hidden}
+#timeline svg{display:block;width:100%;height:auto}
+.legend{display:flex;flex-wrap:wrap;gap:14px;color:var(--muted);font-size:12.5px;margin-bottom:8px}
+.sw{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+#tip{position:fixed;pointer-events:none;background:var(--ink);color:var(--bg);padding:8px 10px;border-radius:6px;font-size:12px;max-width:420px;display:none;z-index:9;white-space:pre-wrap;line-height:1.4}
+.matrix td.pass{color:var(--green);font-weight:600}.matrix td.fail{color:var(--red);font-weight:600}.matrix td.na{color:var(--muted)}
+details summary{cursor:pointer;color:var(--accent)}
+.kv{display:grid;grid-template-columns:max-content 1fr;gap:4px 16px;font-size:13px}
+.kv div:nth-child(odd){color:var(--muted)}
+.note{color:var(--muted);font-size:12.5px}
+footer{color:var(--muted);text-align:center;font-size:12px;margin-top:30px}
+a{color:var(--accent)}
+</style>
+</head>
+<body>
+<div id="tip"></div>
+<header><div class="brand">Lockdrill rehearsal report</div><h1 id="title"></h1><div class="meta" id="meta"></div></header>
+<main>
+<div class="buckets" id="buckets"></div>
+<div class="card"><h2>Timeline</h2><div class="legend" id="legend"></div><div id="timeline"></div>
+<p class="note" id="tl-note"></p></div>
+<div class="card"><h2>Observed problems</h2><ul class="items" id="problems"></ul></div>
+<div class="card"><h2>Static risk indicators</h2><p class="note">What PostgreSQL documents these statements do, from parsing the SQL. "Seen in rehearsal" says whether this run reproduced it.</p><div id="static"></div></div>
+<div class="cols">
+<div class="card"><h2>Successful checks</h2><ul class="items" id="passed"></ul></div>
+<div class="card"><h2>Inconclusive</h2><ul class="items" id="inconclusive"></ul><div id="notes"></div></div>
+</div>
+<div class="card"><h2>Migration statements</h2><div id="statements"></div></div>
+<div class="cols">
+<div class="card"><h2>Application compatibility</h2><div id="apps"></div></div>
+<div class="card"><h2>Workload</h2><div id="workload"></div></div>
+</div>
+<div class="card"><h2>Recovery</h2><div id="recovery"></div></div>
+<div class="cols">
+<div class="card"><h2>How to read this</h2><ul id="interp"></ul></div>
+<div class="card"><h2>Environment</h2><div id="env"></div></div>
+</div>
+<footer>Generated by Lockdrill <span id="ver"></span>. Synthetic data only; durations are not a production forecast.</footer>
+</main>
+<script id="report-data" type="application/json">{"tool": {"name": "lockdrill", "version": "0.1.0b1"}, "run_id": "1738c12f", "lab": "4 \u00b7 Staged rename (expand/backfill)", "started_at": "2026-12-07T02:32:26Z", "status": "complete", "phases": [{"phase": "provision disposable PostgreSQL", "start": 0.0035, "end": 1.1871, "status": "ok"}, {"phase": "baseline schema", "start": 1.1872, "end": 1.2916, "status": "ok"}, {"phase": "synthetic data", "start": 1.2916, "end": 9.0911, "status": "ok"}, {"phase": "checks before migration", "start": 9.4106, "end": 9.9139, "status": "ok"}, {"phase": "workload warm-up", "start": 9.9231, "end": 11.9332, "status": "ok"}, {"phase": "migration under workload", "start": 11.9332, "end": 12.5867, "status": "ok"}, {"phase": "workload cool-down", "start": 12.5868, "end": 14.5869, "status": "ok"}, {"phase": "checks after migration", "start": 14.6011, "end": 14.976, "status": "ok"}, {"phase": "recovery rehearsal: transaction", "start": 14.9761, "end": 23.3897, "status": "ok"}, {"phase": "recovery rehearsal: down", "start": 23.3898, "end": 26.0413, "status": "ok"}, {"phase": "recovery rehearsal: restore", "start": 26.0413, "end": 32.5386, "status": "ok"}, {"phase": "teardown", "start": 33.1874, "end": 33.8364, "status": "ok"}], "static": [], "plans": [{"migration": "2_add_full_name", "mode": "whole file in one implicit transaction", "statements": 5, "has_down": true}, {"migration": "3_backfill_full_name", "mode": "single statement (autocommit)", "statements": 1, "has_down": true}, {"migration": "4_index_full_name", "mode": "single statement (autocommit)", "statements": 1, "has_down": true}], "config": {"framework": "golang-migrate", "current": 1, "target": null, "limits": {"total_timeout": 600.0, "statement_timeout": 120.0, "lock_timeout": null, "max_lock_wait": 0.5, "sample_interval": 0.05}, "workload": {"clients": 6, "warmup": 2.0, "cooldown": 2.0, "statement_timeout": 8.0, "think_time": 0.005, "operations": [{"name": "view-order", "kind": "read", "weight": 5.0, "hold": 0.0, "sql": "SELECT o.id, o.status, o.total_cents, c.name FROM orders o JOIN customers c ON c.id = o.customer_id WHERE o.id = %(id)s"}, {"name": "customer-orders", "kind": "read", "weight": 3.0, "hold": 0.0, "sql": "SELECT id, status, total_cents FROM orders WHERE customer_id = %(cid)s ORDER BY created_at DESC LIMIT 20"}, {"name": "place-order", "kind": "write", "weight": 2.0, "hold": 0.0, "sql": "INSERT INTO orders (customer_id, status, total_cents, external_ref) VALUES (%(cid)s, 'pending', %(total)s, %(ref)s)"}, {"name": "update-status", "kind": "write", "weight": 2.0, "hold": 0.0, "sql": "UPDATE orders SET status = %(s)s, updated_at = now() WHERE id = %(id)s"}, {"name": "sign-up", "kind": "write", "weight": 1.0, "hold": 0.0, "sql": "INSERT INTO customers (name, email) VALUES (%(name)s, %(email)s)"}]}, "recovery": ["transaction", "down", "restore"]}, "host": {"platform": "Linux-6.18.44-fc-v1252-x86_64-with-glibc2.39", "python": "3.13.18", "cpus": 4}, "environment": {"server": {"provisioner": "docker", "image": "postgres:17", "container": "lockdrill-1738c12f", "memory_limit": "1g", "cpu_limit": "2"}, "version": "PostgreSQL 17.12 (Debian 17.12-1.pgdg13+1) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit", "server_version_num": 170012, "settings": {"server_version": "17.12 (Debian 17.12-1.pgdg13+1)", "shared_buffers": "128MB", "work_mem": "4MB", "maintenance_work_mem": "64MB", "max_wal_size": "1GB", "checkpoint_timeout": "5min", "synchronous_commit": "on", "fsync": "on", "full_page_writes": "on", "wal_level": "replica", "max_parallel_maintenance_workers": "0", "effective_io_concurrency": "1", "autovacuum": "on", "default_transaction_isolation": "read committed", "lock_timeout": "0", "statement_timeout": "0", "deadlock_timeout": "1s", "max_connections": "100"}, "custom_settings": {"shared_buffers": "128MB", "maintenance_work_mem": "64MB", "max_parallel_maintenance_workers": "0"}}, "dataset": {"seed": 20261207, "tables": {"customers": {"rows": 50000, "fingerprint": "20a23bbb8da2ec76", "seconds": 0.283}, "orders": {"rows": 600000, "fingerprint": "d740da1ee23da7eb", "seconds": 5.385}}, "fingerprint": "c5ce2b4275d558f3", "table_bytes": {"orders": 65888256, "customers": 8839168, "schema_migrations": 57344}, "database_bytes": 82756111}, "migration_window": {"start": 11.9399, "end": 12.5867}, "migrations": [{"version": 2, "name": "add_full_name", "direction": "up", "mode": "whole file in one implicit transaction", "status": "ok", "start": 11.9505, "end": 11.9693, "failure": null, "left_dirty": false, "schema_diff": {"added": [{"object": "column public.customers.full_name", "now": "text"}, {"object": "function public.backfill_customer_full_name(IN batch_size integer)", "now": "d39f48ef64ce996435a6beeee865be6e"}, {"object": "function public.customers_sync_full_name()", "now": "bb650d341b68c43de69fb146e39e0f43"}, {"object": "trigger public.customers.customers_sync_full_name", "now": "CREATE TRIGGER customers_sync_full_name BEFORE INSERT OR UPDATE ON public.customers FOR EACH ROW EXECUTE FUNCTION customers_sync_full_name()"}], "removed": [], "changed": [], "equal": false}, "statements": [{"index": 0, "sql": "SET lock_timeout = '2s'", "start": 11.9549, "end": 11.9556, "seconds": 0.0007, "status": "ok", "sqlstate": null, "error": null, "locks": [], "rewrites": [], "transactional": true}, {"index": 1, "sql": "ALTER TABLE customers ADD COLUMN full_name text", "start": 11.9581, "end": 11.9587, "seconds": 0.0006, "status": "ok", "sqlstate": null, "error": null, "locks": [{"relation": "public.customers", "mode": "AccessExclusiveLock"}], "rewrites": [], "transactional": true}, {"index": 2, "sql": "CREATE FUNCTION customers_sync_full_name() RETURNS trigger\nLANGUAGE plpgsql AS $$\nBEGIN\n  IF TG_OP = 'INSERT' THEN\n    NEW.full_name := coalesce(NEW.full_name, NEW.name);\n    NEW.name := coalesce(NEW.name, NEW.full_name);\n  ELSIF NEW.name IS DISTINCT FROM OLD.name AND NEW.full_name IS NOT DISTINCT FROM OLD.full_name THEN\n    NEW.full_name := NEW.name;\n  ELSIF NEW.full_name IS DISTINCT FROM OLD.full_name AND NEW.name IS NOT DISTINCT FROM OLD.name THEN\n    NEW.name := NEW.full_name;\n  END IF;\n  RETURN NEW;\nEND $$", "start": 11.9617, "end": 11.9629, "seconds": 0.0012, "status": "ok", "sqlstate": null, "error": null, "locks": [{"relation": "public.customers", "mode": "AccessExclusiveLock"}], "rewrites": [], "transactional": true}, {"index": 3, "sql": "CREATE TRIGGER customers_sync_full_name\n  BEFORE INSERT OR UPDATE ON customers\n  FOR EACH ROW EXECUTE FUNCTION customers_sync_full_name()", "start": 11.9649, "end": 11.9652, "seconds": 0.0003, "status": "ok", "sqlstate": null, "error": null, "locks": [{"relation": "public.customers", "mode": "AccessExclusiveLock"}], "rewrites": [], "transactional": true}, {"index": 4, "sql": "CREATE PROCEDURE backfill_customer_full_name(batch_size integer) LANGUAGE plpgsql AS $$\nDECLARE\n  last_id bigint := 0;\n  max_id  bigint;\nBEGIN\n  SELECT coalesce(max(id), 0) INTO max_id FROM customers;\n  WHILE last_id \u003c max_id LOOP\n    UPDATE customers SET full_name = name\n     WHERE id \u003e last_id AND id \u003c= last_id + batch_size AND full_name IS NULL;\n    last_id := last_id + batch_size;\n    COMMIT;\n  END LOOP;\nEND $$", "start": 11.9665, "end": 11.967, "seconds": 0.0005, "status": "ok", "sqlstate": null, "error": null, "locks": [{"relation": "public.customers", "mode": "AccessExclusiveLock"}], "rewrites": [], "transactional": true}]}, {"version": 3, "name": "backfill_full_name", "direction": "up", "mode": "single statement (autocommit)", "status": "ok", "start": 11.9852, "end": 12.5035, "failure": null, "left_dirty": false, "schema_diff": {"added": [], "removed": [], "changed": [], "equal": true}, "statements": [{"index": 0, "sql": "CALL backfill_customer_full_name(2000)", "start": 11.988, "end": 12.5031, "seconds": 0.5151, "status": "ok", "sqlstate": null, "error": null, "locks": [], "rewrites": [], "transactional": false}]}, {"version": 4, "name": "index_full_name", "direction": "up", "mode": "single statement (autocommit)", "status": "ok", "start": 12.5167, "end": 12.5763, "failure": null, "left_dirty": false, "schema_diff": {"added": [{"object": "index public.customers_full_name_idx", "now": "CREATE INDEX customers_full_name_idx ON public.customers USING btree (full_name)"}], "removed": [], "changed": [], "equal": false}, "statements": [{"index": 0, "sql": "CREATE INDEX CONCURRENTLY IF NOT EXISTS customers_full_name_idx ON customers (full_name)", "start": 12.519, "end": 12.5759, "seconds": 0.0569, "status": "ok", "sqlstate": null, "error": null, "locks": [], "rewrites": [], "transactional": false}]}], "observer": {"interval": 0.05, "samples": 94, "max_sample_ms": 12.45, "errors": [], "waits": [], "held": [{"relation": "public.schema_migrations_pkey", "mode": "AccessExclusiveLock", "granted": true, "start": 11.9829, "end": 12.0329}, {"relation": "public.schema_migrations", "mode": "RowExclusiveLock", "granted": true, "start": 11.9829, "end": 12.0329}, {"relation": "public.schema_migrations", "mode": "ShareLock", "granted": true, "start": 11.9829, "end": 12.0329}, {"relation": "public.schema_migrations", "mode": "AccessExclusiveLock", "granted": true, "start": 11.9829, "end": 12.0329}, {"relation": "public.customers_email_key", "mode": "RowExclusiveLock", "granted": true, "start": 12.033, "end": 12.334}, {"relation": "public.customers_pkey", "mode": "RowExclusiveLock", "granted": true, "start": 12.033, "end": 12.5345}, {"relation": "public.customers", "mode": "RowExclusiveLock", "granted": true, "start": 12.033, "end": 12.5345}, {"relation": "public.customers_email_key", "mode": "RowExclusiveLock", "granted": true, "start": 12.3843, "end": 12.5345}, {"relation": "public.customers_full_name_idx", "mode": "RowExclusiveLock", "granted": true, "start": 12.5346, "end": 12.5846}, {"relation": "public.customers", "mode": "ShareUpdateExclusiveLock", "granted": true, "start": 12.5346, "end": 12.5846}]}, "auto_checks": [], "final_version": {"version": 4, "dirty": false}, "checks": [{"kind": "invariant", "name": "every order has a customer", "phase": "before", "status": "pass", "detail": "expected 0, got 0", "seconds": 0.0427, "sql": "SELECT count(*) FROM orders o LEFT JOIN customers c ON c.id = o.customer_id WHERE c.id IS NULL"}, {"kind": "app", "name": "command", "phase": "before", "status": "pass", "app": "v1", "role": "previous", "detail": "exit 0: PASS sign up\nPASS read customer\nPASS rename customer\nPASS place order\nPASS view order\nPASS mark paid\nPASS recent orders", "seconds": 0.1489}, {"kind": "app", "name": "command", "phase": "before", "status": "fail", "app": "v2", "role": "next", "detail": "exit 1: FAIL sign up: column \"full_name\" of relation \"customers\" does not exist\nSKIP read customer: needs an earlier check that failed\nSKIP rename customer: needs an earlier check that failed\nSKIP place order: needs an earlier check that failed\nSKIP view order: needs an earlier check that failed\nSKIP mark paid: needs an earlier check that failed\nSKIP recent orders: needs an earlier check that failed", "seconds": 0.1981}, {"kind": "invariant", "name": "every order has a customer", "phase": "after", "status": "pass", "detail": "expected 0, got 0", "seconds": 0.0466, "sql": "SELECT count(*) FROM orders o LEFT JOIN customers c ON c.id = o.customer_id WHERE c.id IS NULL"}, {"kind": "invariant", "name": "full_name backfilled and in sync", "phase": "after", "status": "pass", "detail": "expected 0, got 0", "seconds": 0.0046, "sql": "SELECT count(*) FROM customers WHERE full_name IS DISTINCT FROM name"}, {"kind": "app", "name": "command", "phase": "after", "status": "pass", "app": "v1", "role": "previous", "detail": "exit 0: PASS sign up\nPASS read customer\nPASS rename customer\nPASS place order\nPASS view order\nPASS mark paid\nPASS recent orders", "seconds": 0.1619}, {"kind": "app", "name": "command", "phase": "after", "status": "pass", "app": "v2", "role": "next", "detail": "exit 0: PASS sign up\nPASS read customer\nPASS rename customer\nPASS place order\nPASS view order\nPASS mark paid\nPASS recent orders", "seconds": 0.153}], "recovery": [{"path": "transaction", "status": "partial", "seconds": 8.061, "steps": [{"migration": "2_add_full_name", "status": "passed", "detail": "Ran the file inside BEGIN, then ROLLBACK: schema and data are identical to before.", "schema_diff": null, "data_diff": null}, {"migration": "3_backfill_full_name", "status": "unsupported", "detail": "Transactional rollback cannot cover this file: CALL runs a procedure that may COMMIT internally (for example a batched backfill)."}, {"migration": "4_index_full_name", "status": "unsupported", "detail": "Transactional rollback cannot cover this file: CREATE INDEX CONCURRENTLY cannot run inside a transaction block."}]}, {"path": "down", "status": "passed", "seconds": 2.651, "detail": "All down migrations ran; schema and data match the baseline exactly.", "steps": [{"migration": "4_index_full_name.down", "status": "passed", "seconds": 0.003900000000001569, "error": null}, {"migration": "3_backfill_full_name.down", "status": "passed", "seconds": 0.003999999999997783, "error": null}, {"migration": "2_add_full_name.down", "status": "passed", "seconds": 0.009299999999999642, "error": null}], "schema_diff": null, "data_diff": null, "recorded_version": [1, false]}, {"path": "restore", "status": "passed", "seconds": 6.178, "detail": "The restored database matches the pre-migration baseline (schema and every row). Restore time here reflects the synthetic dataset size only.", "steps": [{"step": "pg_dump -Fc of the pre-migration database", "status": "passed", "seconds": 1.873}, {"step": "apply migrations (3/3 succeeded)", "status": "passed"}, {"step": "pg_restore into a new database", "status": "passed", "seconds": 1.409}], "schema_diff": null, "data_diff": null}], "finished_at": "2026-12-07T02:32:59Z", "duration": 33.1876, "workload": {"client_errors": [], "operations": {"customer-orders": {"kind": "read", "count": 1072, "statuses": {"ok": 1072}, "p50_ms": 0.64, "p95_ms": 1.26, "p99_ms": 2.06, "max_ms": 5.88}, "place-order": {"kind": "write", "count": 629, "statuses": {"ok": 629}, "p50_ms": 0.92, "p95_ms": 1.81, "p99_ms": 3.27, "max_ms": 24.41}, "sign-up": {"kind": "write", "count": 365, "statuses": {"ok": 365}, "p50_ms": 0.86, "p95_ms": 2.29, "p99_ms": 12.49, "max_ms": 21.44}, "update-status": {"kind": "write", "count": 697, "statuses": {"ok": 697}, "p50_ms": 0.92, "p95_ms": 1.98, "p99_ms": 3.68, "max_ms": 23.61}, "view-order": {"kind": "read", "count": 1822, "statuses": {"ok": 1822}, "p50_ms": 0.67, "p95_ms": 1.32, "p99_ms": 2.42, "max_ms": 9.98}}, "operations_during_migration": {"customer-orders": {"kind": "read", "count": 128, "statuses": {"ok": 128}, "p50_ms": 0.64, "p95_ms": 1.39, "p99_ms": 1.84, "max_ms": 2.08}, "place-order": {"kind": "write", "count": 90, "statuses": {"ok": 90}, "p50_ms": 1.03, "p95_ms": 2.25, "p99_ms": 24.41, "max_ms": 24.41}, "sign-up": {"kind": "write", "count": 55, "statuses": {"ok": 55}, "p50_ms": 1.09, "p95_ms": 14.12, "p99_ms": 21.44, "max_ms": 21.44}, "update-status": {"kind": "write", "count": 99, "statuses": {"ok": 99}, "p50_ms": 1.09, "p95_ms": 2.31, "p99_ms": 23.61, "max_ms": 23.61}, "view-order": {"kind": "read", "count": 246, "statuses": {"ok": 246}, "p50_ms": 0.65, "p95_ms": 1.23, "p99_ms": 3.81, "max_ms": 9.98}}, "series": [{"t": 9.9, "kind": "read", "n": 35, "err": 0, "max_ms": 7.037}, {"t": 9.9, "kind": "write", "n": 17, "err": 0, "max_ms": 3.713}, {"t": 10.0, "kind": "read", "n": 52, "err": 0, "max_ms": 1.924}, {"t": 10.0, "kind": "write", "n": 45, "err": 0, "max_ms": 2.126}, {"t": 10.1, "kind": "read", "n": 68, "err": 0, "max_ms": 1.705}, {"t": 10.1, "kind": "write", "n": 30, "err": 0, "max_ms": 1.938}, {"t": 10.2, "kind": "read", "n": 58, "err": 0, "max_ms": 1.66}, {"t": 10.2, "kind": "write", "n": 42, "err": 0, "max_ms": 2.111}, {"t": 10.3, "kind": "read", "n": 63, "err": 0, "max_ms": 2.5}, {"t": 10.3, "kind": "write", "n": 30, "err": 0, "max_ms": 4.977}, {"t": 10.4, "kind": "read", "n": 60, "err": 0, "max_ms": 1.352}, {"t": 10.4, "kind": "write", "n": 40, "err": 0, "max_ms": 1.284}, {"t": 10.5, "kind": "read", "n": 64, "err": 0, "max_ms": 1.309}, {"t": 10.5, "kind": "write", "n": 39, "err": 0, "max_ms": 1.982}, {"t": 10.6, "kind": "read", "n": 64, "err": 0, "max_ms": 2.801}, {"t": 10.6, "kind": "write", "n": 35, "err": 0, "max_ms": 1.5}, {"t": 10.7, "kind": "read", "n": 61, "err": 0, "max_ms": 0.885}, {"t": 10.7, "kind": "write", "n": 42, "err": 0, "max_ms": 1.49}, {"t": 10.8, "kind": "read", "n": 64, "err": 0, "max_ms": 1.316}, {"t": 10.8, "kind": "write", "n": 38, "err": 0, "max_ms": 0.983}, {"t": 10.9, "kind": "read", "n": 74, "err": 0, "max_ms": 1.038}, {"t": 10.9, "kind": "write", "n": 30, "err": 0, "max_ms": 1.742}, {"t": 11.0, "kind": "read", "n": 57, "err": 0, "max_ms": 9.893}, {"t": 11.0, "kind": "write", "n": 27, "err": 0, "max_ms": 3.682}, {"t": 11.1, "kind": "read", "n": 59, "err": 0, "max_ms": 1.495}, {"t": 11.1, "kind": "write", "n": 38, "err": 0, "max_ms": 2.174}, {"t": 11.2, "kind": "read", "n": 69, "err": 0, "max_ms": 1.497}, {"t": 11.2, "kind": "write", "n": 34, "err": 0, "max_ms": 1.45}, {"t": 11.3, "kind": "read", "n": 68, "err": 0, "max_ms": 1.012}, {"t": 11.3, "kind": "write", "n": 33, "err": 0, "max_ms": 2.318}, {"t": 11.4, "kind": "read", "n": 64, "err": 0, "max_ms": 3.906}, {"t": 11.4, "kind": "write", "n": 35, "err": 0, "max_ms": 4.203}, {"t": 11.5, "kind": "read", "n": 54, "err": 0, "max_ms": 2.54}, {"t": 11.5, "kind": "write", "n": 41, "err": 0, "max_ms": 6.47}, {"t": 11.6, "kind": "read", "n": 64, "err": 0, "max_ms": 1.13}, {"t": 11.6, "kind": "write", "n": 33, "err": 0, "max_ms": 2.168}, {"t": 11.7, "kind": "read", "n": 64, "err": 0, "max_ms": 1.44}, {"t": 11.7, "kind": "write", "n": 39, "err": 0, "max_ms": 1.551}, {"t": 11.8, "kind": "read", "n": 72, "err": 0, "max_ms": 1.922}, {"t": 11.8, "kind": "write", "n": 26, "err": 0, "max_ms": 2.221}, {"t": 11.9, "kind": "read", "n": 52, "err": 0, "max_ms": 9.979}, {"t": 11.9, "kind": "write", "n": 39, "err": 0, "max_ms": 8.743}, {"t": 12.0, "kind": "read", "n": 64, "err": 0, "max_ms": 1.726}, {"t": 12.0, "kind": "write", "n": 32, "err": 0, "max_ms": 2.182}, {"t": 12.1, "kind": "read", "n": 53, "err": 0, "max_ms": 2.075}, {"t": 12.1, "kind": "write", "n": 46, "err": 0, "max_ms": 2.195}, {"t": 12.2, "kind": "read", "n": 59, "err": 0, "max_ms": 4.437}, {"t": 12.2, "kind": "write", "n": 39, "err": 0, "max_ms": 4.311}, {"t": 12.3, "kind": "read", "n": 44, "err": 0, "max_ms": 1.428}, {"t": 12.3, "kind": "write", "n": 37, "err": 0, "max_ms": 24.415}, {"t": 12.4, "kind": "read", "n": 67, "err": 0, "max_ms": 1.104}, {"t": 12.4, "kind": "write", "n": 35, "err": 0, "max_ms": 1.788}, {"t": 12.5, "kind": "read", "n": 64, "err": 0, "max_ms": 1.398}, {"t": 12.5, "kind": "write", "n": 35, "err": 0, "max_ms": 2.34}, {"t": 12.6, "kind": "read", "n": 66, "err": 0, "max_ms": 1.019}, {"t": 12.6, "kind": "write", "n": 38, "err": 0, "max_ms": 1.465}, {"t": 12.7, "kind": "read", "n": 66, "err": 0, "max_ms": 1.488}, {"t": 12.7, "kind": "write", "n": 36, "err": 0, "max_ms": 1.577}, {"t": 12.8, "kind": "read", "n": 59, "err": 0, "max_ms": 0.886}, {"t": 12.8, "kind": "write", "n": 44, "err": 0, "max_ms": 1.222}, {"t": 12.9, "kind": "read", "n": 63, "err": 0, "max_ms": 1.264}, {"t": 12.9, "kind": "write", "n": 37, "err": 0, "max_ms": 2.42}, {"t": 13.0, "kind": "read", "n": 61, "err": 0, "max_ms": 3.406}, {"t": 13.0, "kind": "write", "n": 35, "err": 0, "max_ms": 2.636}, {"t": 13.1, "kind": "read", "n": 69, "err": 0, "max_ms": 1.557}, {"t": 13.1, "kind": "write", "n": 32, "err": 0, "max_ms": 1.736}, {"t": 13.2, "kind": "read", "n": 60, "err": 0, "max_ms": 1.809}, {"t": 13.2, "kind": "write", "n": 40, "err": 0, "max_ms": 1.559}, {"t": 13.3, "kind": "read", "n": 55, "err": 0, "max_ms": 1.945}, {"t": 13.3, "kind": "write", "n": 41, "err": 0, "max_ms": 3.27}, {"t": 13.4, "kind": "read", "n": 61, "err": 0, "max_ms": 1.551}, {"t": 13.4, "kind": "write", "n": 40, "err": 0, "max_ms": 2.962}, {"t": 13.5, "kind": "read", "n": 65, "err": 0, "max_ms": 0.827}, {"t": 13.5, "kind": "write", "n": 37, "err": 0, "max_ms": 1.51}, {"t": 13.6, "kind": "read", "n": 63, "err": 0, "max_ms": 1.835}, {"t": 13.6, "kind": "write", "n": 40, "err": 0, "max_ms": 1.057}, {"t": 13.7, "kind": "read", "n": 63, "err": 0, "max_ms": 1.446}, {"t": 13.7, "kind": "write", "n": 37, "err": 0, "max_ms": 2.243}, {"t": 13.8, "kind": "read", "n": 58, "err": 0, "max_ms": 2.027}, {"t": 13.8, "kind": "write", "n": 38, "err": 0, "max_ms": 4.006}, {"t": 13.9, "kind": "read", "n": 60, "err": 0, "max_ms": 2.175}, {"t": 13.9, "kind": "write", "n": 36, "err": 0, "max_ms": 5.268}, {"t": 14.0, "kind": "read", "n": 68, "err": 0, "max_ms": 2.237}, {"t": 14.0, "kind": "write", "n": 29, "err": 0, "max_ms": 2.251}, {"t": 14.1, "kind": "read", "n": 66, "err": 0, "max_ms": 1.465}, {"t": 14.1, "kind": "write", "n": 37, "err": 0, "max_ms": 2.317}, {"t": 14.2, "kind": "read", "n": 64, "err": 0, "max_ms": 2.065}, {"t": 14.2, "kind": "write", "n": 32, "err": 0, "max_ms": 2.316}, {"t": 14.3, "kind": "read", "n": 67, "err": 0, "max_ms": 1.514}, {"t": 14.3, "kind": "write", "n": 34, "err": 0, "max_ms": 1.809}, {"t": 14.4, "kind": "read", "n": 64, "err": 0, "max_ms": 1.446}, {"t": 14.4, "kind": "write", "n": 40, "err": 0, "max_ms": 1.332}, {"t": 14.5, "kind": "read", "n": 59, "err": 0, "max_ms": 0.96}, {"t": 14.5, "kind": "write", "n": 31, "err": 0, "max_ms": 1.24}], "slow": [], "total": 4585}, "analysis": {"verdict": "no problems observed", "counts": {"static": 0, "problems": 0, "passed": 11, "inconclusive": 3}, "problems": [], "passed": [{"id": "migration:2_add_full_name", "title": "Migration 2_add_full_name applied", "detail": "5 statement(s) in 0.02s (whole file in one implicit transaction)."}, {"id": "migration:3_backfill_full_name", "title": "Migration 3_backfill_full_name applied", "detail": "1 statement(s) in 0.52s (single statement (autocommit))."}, {"id": "migration:4_index_full_name", "title": "Migration 4_index_full_name applied", "detail": "1 statement(s) in 0.06s (single statement (autocommit))."}, {"id": "workload", "title": "Workload ran without errors", "detail": "4,585 operations from 6 clients, none failed."}, {"id": "app:v1:after", "title": "App v1 (previous) works against the migrated schema", "detail": "1 check(s) passed after the migration."}, {"id": "app:v2:after", "title": "App v2 (next) works against the migrated schema", "detail": "1 check(s) passed after the migration."}, {"id": "invariant:every order has a customer:before", "title": "Invariant every order has a customer (before migration)", "detail": "expected 0, got 0"}, {"id": "invariant:every order has a customer:after", "title": "Invariant every order has a customer (after migration)", "detail": "expected 0, got 0"}, {"id": "invariant:full_name backfilled and in sync:after", "title": "Invariant full_name backfilled and in sync (after migration)", "detail": "expected 0, got 0"}, {"id": "recovery:down", "title": "Recovery path 'down': passed", "detail": "All down migrations ran; schema and data match the baseline exactly."}, {"id": "recovery:restore", "title": "Recovery path 'restore': passed", "detail": "The restored database matches the pre-migration baseline (schema and every row). Restore time here reflects the synthetic dataset size only."}], "inconclusive": [{"id": "recovery:transaction", "title": "Recovery path 'transaction': partial", "detail": "2_add_full_name: passed; 3_backfill_full_name: unsupported; 4_index_full_name: unsupported"}, {"id": "recovery:transaction:3_backfill_full_name", "title": "transaction recovery unsupported for 3_backfill_full_name", "detail": "Transactional rollback cannot cover this file: CALL runs a procedure that may COMMIT internally (for example a batched backfill)."}, {"id": "recovery:transaction:4_index_full_name", "title": "transaction recovery unsupported for 4_index_full_name", "detail": "Transactional rollback cannot cover this file: CREATE INDEX CONCURRENTLY cannot run inside a transaction block."}], "notes": [{"id": "app:v2:order", "title": "App v2 needs the migration first", "detail": "It fails before the migration and passes after, so deploy the migration before this version."}], "statements": [{"index": 0, "sql": "SET lock_timeout = '2s'", "start": 11.9549, "end": 11.9556, "seconds": 0.0007, "status": "ok", "sqlstate": null, "error": null, "locks": [], "rewrites": [], "transactional": true, "migration": "2_add_full_name", "evidence": {"ops_per_s_before": 980.9, "ops_per_s_during": null, "blocked_sessions": 0, "longest_wait": 0.0, "ops_started": 1, "slow_ops": 0, "slow_writes": 0, "slow_reads": 0, "errors": 0, "waited_for_lock": 0, "waited_on": []}}, {"index": 1, "sql": "ALTER TABLE customers ADD COLUMN full_name text", "start": 11.9581, "end": 11.9587, "seconds": 0.0006, "status": "ok", "sqlstate": null, "error": null, "locks": [{"relation": "public.customers", "mode": "AccessExclusiveLock"}], "rewrites": [], "transactional": true, "migration": "2_add_full_name", "evidence": {"ops_per_s_before": 980.9, "ops_per_s_during": null, "blocked_sessions": 0, "longest_wait": 0.0, "ops_started": 0, "slow_ops": 0, "slow_writes": 0, "slow_reads": 0, "errors": 0, "waited_for_lock": 0, "waited_on": []}}, {"index": 2, "sql": "CREATE FUNCTION customers_sync_full_name() RETURNS trigger\nLANGUAGE plpgsql AS $$\nBEGIN\n  IF TG_OP = 'INSERT' THEN\n    NEW.full_name := coalesce(NEW.full_name, NEW.name);\n    NEW.name := coalesce(NEW.name, NEW.full_name);\n  ELSIF NEW.name IS DISTINCT FROM OLD.name AND NEW.full_name IS NOT DISTINCT FROM OLD.full_name THEN\n    NEW.full_name := NEW.name;\n  ELSIF NEW.full_name IS DISTINCT FROM OLD.full_name AND NEW.name IS NOT DISTINCT FROM OLD.name THEN\n    NEW.name := NEW.full_name;\n  END IF;\n  RETURN NEW;\nEND $$", "start": 11.9617, "end": 11.9629, "seconds": 0.0012, "status": "ok", "sqlstate": null, "error": null, "locks": [{"relation": "public.customers", "mode": "AccessExclusiveLock"}], "rewrites": [], "transactional": true, "migration": "2_add_full_name", "evidence": {"ops_per_s_before": 980.9, "ops_per_s_during": null, "blocked_sessions": 0, "longest_wait": 0.0, "ops_started": 1, "slow_ops": 0, "slow_writes": 0, "slow_reads": 0, "errors": 0, "waited_for_lock": 0, "waited_on": []}}, {"index": 3, "sql": "CREATE TRIGGER customers_sync_full_name\n  BEFORE INSERT OR UPDATE ON customers\n  FOR EACH ROW EXECUTE FUNCTION customers_sync_full_name()", "start": 11.9649, "end": 11.9652, "seconds": 0.0003, "status": "ok", "sqlstate": null, "error": null, "locks": [{"relation": "public.customers", "mode": "AccessExclusiveLock"}], "rewrites": [], "transactional": true, "migration": "2_add_full_name", "evidence": {"ops_per_s_before": 980.9, "ops_per_s_during": null, "blocked_sessions": 0, "longest_wait": 0.0, "ops_started": 0, "slow_ops": 0, "slow_writes": 0, "slow_reads": 0, "errors": 0, "waited_for_lock": 0, "waited_on": []}}, {"index": 4, "sql": "CREATE PROCEDURE backfill_customer_full_name(batch_size integer) LANGUAGE plpgsql AS $$\nDECLARE\n  last_id bigint := 0;\n  max_id  bigint;\nBEGIN\n  SELECT coalesce(max(id), 0) INTO max_id FROM customers;\n  WHILE last_id \u003c max_id LOOP\n    UPDATE customers SET full_name = name\n     WHERE id \u003e last_id AND id \u003c= last_id + batch_size AND full_name IS NULL;\n    last_id := last_id + batch_size;\n    COMMIT;\n  END LOOP;\nEND $$", "start": 11.9665, "end": 11.967, "seconds": 0.0005, "status": "ok", "sqlstate": null, "error": null, "locks": [{"relation": "public.customers", "mode": "AccessExclusiveLock"}], "rewrites": [], "transactional": true, "migration": "2_add_full_name", "evidence": {"ops_per_s_before": 980.9, "ops_per_s_during": null, "blocked_sessions": 0, "longest_wait": 0.0, "ops_started": 1, "slow_ops": 0, "slow_writes": 0, "slow_reads": 0, "errors": 0, "waited_for_lock": 0, "waited_on": []}}, {"index": 0, "sql": "CALL backfill_customer_full_name(2000)", "start": 11.988, "end": 12.5031, "seconds": 0.5151, "status": "ok", "sqlstate": null, "error": null, "locks": [], "rewrites": [], "transactional": false, "migration": "3_backfill_full_name", "evidence": {"ops_per_s_before": 980.9, "ops_per_s_during": 951.3, "blocked_sessions": 0, "longest_wait": 0.0, "ops_started": 489, "slow_ops": 0, "slow_writes": 0, "slow_reads": 0, "errors": 0, "waited_for_lock": 0, "waited_on": []}}, {"index": 0, "sql": "CREATE INDEX CONCURRENTLY IF NOT EXISTS customers_full_name_idx ON customers (full_name)", "start": 12.519, "end": 12.5759, "seconds": 0.0569, "status": "ok", "sqlstate": null, "error": null, "locks": [], "rewrites": [], "transactional": false, "migration": "4_index_full_name", "evidence": {"ops_per_s_before": 980.9, "ops_per_s_during": null, "blocked_sessions": 0, "longest_wait": 0.0, "ops_started": 57, "slow_ops": 0, "slow_writes": 0, "slow_reads": 0, "errors": 0, "waited_for_lock": 0, "waited_on": []}}], "rows_total": 650000, "interpretation": ["This was a rehearsal on 650,000 synthetic rows (79 MB). Statement durations grow with table size, I/O speed and cache state, so they are not a forecast of production downtime.", "The workload was 6 client(s) with 5 ms think time. Production traffic, connection pools and retry behaviour differ; a lock that blocked 6 clients here blocks every client that touches the table in production.", "Lock-queue stalls depend on long transactions that are running when the migration starts. This rehearsal only has the long transactions the workload defines (operations with 'hold').", "Server: PostgreSQL 17.12 (Debian 17.12-1.pgdg13+1) on x86_64-pc-linux-gnu via docker (CPU limit 2, memory limit 1g). Settings such as shared_buffers, maintenance_work_mem and max_parallel_maintenance_workers change index build and rewrite times; the values used are listed under Environment.", "There is no replication here: WAL volume, standby replay lag and replica query conflicts caused by the migration are not measured.", "Lock waits are sampled every 50 ms, so waits shorter than that can be missed and durations are accurate to about one interval."]}}</script>
+<script>
+"use strict";
+const R = JSON.parse(document.getElementById("report-data").textContent);
+const A = R.analysis;
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const trunc = (s, n) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
+const fmt = (n, d = 2) => (n == null ? "–" : Number(n).toFixed(d));
+const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+
+const verdictCls = A.verdict === "problems observed" ? "v-problems" : A.verdict === "inconclusive" ? "v-inc" : "v-ok";
+$("title").innerHTML = esc(R.lab) + `<span class="verdict ${verdictCls}">${esc(A.verdict)}</span>`;
+const env = R.environment || {};
+const ds = R.dataset || {};
+$("meta").innerHTML = [
+  ["PostgreSQL", (env.version || "?").split(",")[0].replace("PostgreSQL ", "")],
+  ["Rows", A.rows_total.toLocaleString() + " synthetic"],
+  ["Dataset", `seed ${ds.seed ?? "?"} · ${ds.fingerprint ?? "?"}`],
+  ["Run", R.run_id],
+  ["Duration", fmt(R.duration, 1) + " s"],
+  ["Status", R.status],
+  ["Started", R.started_at],
+].map(([k, v]) => `<span>${k} <b>${esc(v)}</b></span>`).join("");
+$("ver").textContent = R.tool?.version || "";
+
+const B = [
+  ["problems", "Observed problems", "What went wrong in this rehearsal", "--red"],
+  ["static", "Static risk indicators", "Documented behaviour of the SQL", "--amber"],
+  ["passed", "Successful checks", "Tested here and passed", "--green"],
+  ["inconclusive", "Inconclusive", "Not established by this run", "--grey"],
+];
+$("buckets").innerHTML = B.map(([k, l, d, c]) => `<div class="bucket" style="--c:var(${c})"><div class="n">${A.counts[k]}</div><div class="l">${l}</div><div class="d">${d}</div></div>`).join("");
+
+function items(el, list, tag, cls) {
+  $(el).innerHTML = list.length ? list.map((i) => `<li><div class="t"><span class="tag ${cls}">${tag}</span>${esc(i.title)}</div><div class="x">${esc(i.detail)}</div>${i.sql ? `<pre>${esc(i.sql)}</pre>` : ""}</li>`).join("") : `<li class="x">None.</li>`;
+}
+items("problems", A.problems, "FAIL", "t-red");
+items("passed", A.passed, "PASS", "t-green");
+items("inconclusive", A.inconclusive, "?", "t-grey");
+if (A.notes.length) $("notes").innerHTML = "<h3>Notes</h3><ul class='items'>" + A.notes.map((i) => `<li><div class="t">${esc(i.title)}</div><div class="x">${esc(i.detail)}</div></li>`).join("") + "</ul>";
+
+$("static").innerHTML = (R.static || []).length ? `<table><tr><th>Rule</th><th>Finding</th><th>Where</th><th>Lock</th><th>Seen in rehearsal</th></tr>` +
+  R.static.map((f) => `<tr><td><span class="tag t-amber">${f.rule}</span><div class="note">${f.severity}</div></td><td><b>${esc(f.title)}</b><div class="x">${esc(f.detail)}</div>${f.safer ? `<div><b>Safer:</b> ${esc(f.safer)}</div>` : ""}${f.docs ? `<a href="${esc(f.docs)}">PostgreSQL docs</a>` : ""}</td><td class="mono">${esc(f.migration)}<br>stmt ${f.statement}</td><td class="mono">${esc(f.lock || "")}</td><td>${esc(f.observed || "")}</td></tr>`).join("") + "</table>" : "<p class='x'>No rule matched.</p>";
+
+// Statements
+$("statements").innerHTML = `<table><tr><th>Migration</th><th>#</th><th>SQL</th><th>Status</th><th>Seconds</th><th>Locks held (in transaction)</th><th>Rewrites</th><th>Workload impact</th></tr>` +
+  A.statements.map((s) => {
+    const ev = s.evidence;
+    const st = s.status === "ok" ? "t-green" : s.status === "not run" || s.status === "rolled back" ? "t-grey" : "t-red";
+    const impact = ev.slow_ops ? `${ev.slow_writes} slow writes, ${ev.slow_reads} slow reads; longest wait ${fmt(ev.longest_wait)}s` : ev.ops_started ? `${ev.ops_started} ops, none slow` : "–";
+    const queued = ev.waited_for_lock ? `<div class="x">waited ${fmt(ev.waited_for_lock)}s for its lock (${esc(ev.waited_on.join(", "))})</div>` : "";
+    return `<tr><td class="mono">${esc(s.migration)}</td><td>${s.index}</td><td class="sql"><pre>${esc(s.sql)}</pre>${s.error ? `<div style="color:var(--red)">${esc(s.error)}</div>` : ""}</td><td><span class="tag ${st}">${esc(s.status)}</span></td><td>${fmt(s.seconds, 3)}</td><td class="mono">${(s.locks || []).map((l) => esc(l.mode.replace("Lock", "")) + " " + esc(l.relation)).join("<br>") || "–"}</td><td class="mono">${esc((s.rewrites || []).join(", ")) || "–"}</td><td>${impact}${queued}</td></tr>`;
+  }).join("") + "</table>";
+
+// App matrix
+(function () {
+  const checks = (R.checks || []).filter((c) => c.kind === "app");
+  if (!checks.length) { $("apps").innerHTML = "<p class='x'>No application checks configured.</p>"; return; }
+  const apps = [...new Set(checks.map((c) => c.app))];
+  let h = "<table class='matrix'><tr><th>App</th><th>Check</th><th>Before migration</th><th>After migration</th></tr>";
+  for (const app of apps) {
+    const names = [...new Set(checks.filter((c) => c.app === app).map((c) => c.name))];
+    names.forEach((n, i) => {
+      const cell = (ph) => { const c = checks.find((x) => x.app === app && x.name === n && x.phase === ph); if (!c) return "<td class='na'>–</td>"; return `<td class="${c.status === "pass" ? "pass" : c.status === "skipped" ? "na" : "fail"}" title="${esc(c.detail || "")}">${c.status}${c.status !== "pass" && c.detail ? `<div class="note">${esc(c.detail)}</div>` : ""}</td>`; };
+      const role = checks.find((c) => c.app === app)?.role;
+      h += `<tr>${i === 0 ? `<td rowspan="${names.length}"><b>${esc(app)}</b><div class="note">${esc(role)} version</div></td>` : ""}<td class="mono">${esc(n)}</td>${cell("before")}${cell("after")}</tr>`;
+    });
+  }
+  $("apps").innerHTML = h + "</table>";
+})();
+
+// Workload table
+(function () {
+  const W = R.workload || {};
+  const ops = W.operations || {};
+  const during = W.operations_during_migration || {};
+  const names = Object.keys(ops);
+  if (!names.length) { $("workload").innerHTML = "<p class='x'>No workload ran.</p>"; return; }
+  let h = `<p class="note">${(W.total || 0).toLocaleString()} operations in total. Latency in ms for successful operations; "during" covers only the migration window.</p><table><tr><th>Operation</th><th>Count</th><th>p95 overall</th><th>p95 during</th><th>Max during</th><th>Errors</th></tr>`;
+  for (const n of names) {
+    const o = ops[n], d = during[n] || {};
+    const errs = Object.entries(o.statuses).filter(([k]) => k !== "ok" && k !== "cancelled").map(([k, v]) => `${v} ${k}`).join(", ");
+    h += `<tr><td><span class="sw" style="background:${o.kind === "write" ? "var(--write)" : "var(--read)"}"></span><b>${esc(n)}</b> <span class="note">${o.kind}</span></td><td>${o.count}</td><td>${fmt(o.p95_ms)}</td><td>${fmt(d.p95_ms)}</td><td>${fmt(d.max_ms)}</td><td>${errs || "0"}</td></tr>`;
+  }
+  $("workload").innerHTML = h + "</table>";
+})();
+
+// Recovery
+(function () {
+  let h = "";
+  const fr = R.failure_recovery;
+  if (fr) {
+    h += `<h3>After the failure in ${esc(fr.migration)}</h3><p><span class="tag ${fr.status === "passed" ? "t-green" : fr.status === "failed" ? "t-red" : "t-grey"}">${esc(fr.status)}</span><b>${esc(fr.path)}</b>: ${esc(fr.summary)}</p>`;
+    if (fr.leftover && !fr.leftover.equal) h += `<div class="note">Left behind by the failure:</div><pre>${esc([...fr.leftover.added.map((x) => "+ " + x.object + "  " + x.now), ...fr.leftover.changed.map((x) => "~ " + x.object + "  " + x.now), ...fr.leftover.removed.map((x) => "- " + x.object)].join("\n"))}</pre>`;
+    if (fr.framework_state) h += `<div class="note">Framework state: ${esc(fr.framework_state)}</div>`;
+    if (fr.operator_steps) h += `<div class="note">Operator steps:</div><pre>${esc(fr.operator_steps.join("\n"))}</pre>`;
+  }
+  const rec = R.recovery || [];
+  if (rec.length) {
+    h += `<h3>Recovery paths, each rehearsed on a fresh copy of the baseline</h3><table><tr><th>Path</th><th>Result</th><th>Detail</th><th>Seconds</th></tr>`;
+    const what = { transaction: "Transactional rollback", down: "Down migration", restore: "Restore from pg_dump" };
+    for (const r of rec) {
+      const cls = r.status === "passed" ? "t-green" : r.status === "failed" ? "t-red" : "t-grey";
+      const steps = (r.steps || []).map((s) => `${s.migration || s.step}: ${s.status}${s.detail ? " – " + s.detail : ""}${s.error ? " – " + s.error : ""}`).join("\n");
+      let extra = "";
+      if (r.data_diff) extra += `<div class="note">Data that did not come back: ${esc(r.data_diff.map((d) => d.table).join(", "))}</div>`;
+      if (r.schema_diff) extra += `<pre>${esc(JSON.stringify(r.schema_diff, null, 1).slice(0, 1500))}</pre>`;
+      h += `<tr><td><b>${what[r.path] || r.path}</b></td><td><span class="tag ${cls}">${esc(r.status)}</span></td><td>${esc(r.detail || "")}${steps ? `<pre>${esc(steps)}</pre>` : ""}${extra}</td><td>${fmt(r.seconds)}</td></tr>`;
+    }
+    h += "</table>";
+  }
+  $("recovery").innerHTML = h || "<p class='x'>Recovery rehearsal not configured.</p>";
+})();
+
+$("interp").innerHTML = A.interpretation.map((l) => `<li>${esc(l)}</li>`).join("");
+(function () {
+  const s = env.settings || {};
+  let h = `<div class="kv"><div>Server</div><div>${esc(env.version || "?")}</div><div>Provisioner</div><div>${esc(JSON.stringify(env.server || {}))}</div>`;
+  h += `<div>Dataset</div><div>${Object.entries(ds.tables || {}).map(([t, v]) => `${esc(t)}: ${v.rows.toLocaleString()}`).join(", ")}</div>`;
+  h += `<div>Host</div><div>${esc((R.host || {}).platform)} · ${esc((R.host || {}).cpus)} CPUs</div></div>`;
+  h += `<details><summary>PostgreSQL settings</summary><div class="kv">${Object.entries(s).map(([k, v]) => `<div class="mono">${esc(k)}</div><div class="mono">${esc(v)}</div>`).join("")}</div></details>`;
+  h += `<details><summary>Workload definition</summary><pre>${esc(JSON.stringify((R.config || {}).workload, null, 2))}</pre></details>`;
+  $("env").innerHTML = h;
+})();
+
+// ---------- Timeline ----------
+const tip = $("tip");
+function showTip(e, text) { tip.textContent = text; tip.style.display = "block"; const x = Math.min(e.clientX + 14, innerWidth - tip.offsetWidth - 8); tip.style.left = x + "px"; tip.style.top = (e.clientY + 14) + "px"; }
+document.addEventListener("mousemove", (e) => { const t = e.target.closest && e.target.closest("[data-tip]"); if (t) showTip(e, t.getAttribute("data-tip")); else tip.style.display = "none"; });
+
+function drawTimeline() {
+  const W = R.workload || {}, obs = R.observer || {}, win = R.migration_window || {};
+  const phases = (R.phases || []).filter((p) => /workload|migration under/.test(p.phase));
+  let t0 = Math.min(...phases.map((p) => p.start), win.start ?? Infinity);
+  let t1 = Math.max(...phases.map((p) => p.end), win.end ?? -Infinity);
+  if (!isFinite(t0) || !isFinite(t1) || t1 <= t0) { $("timeline").innerHTML = "<p class='x'>No timeline: the migration did not run under workload.</p>"; return; }
+  const width = Math.max(640, $("timeline").clientWidth), left = 236, right = 16, plotW = width - left - right;
+  const x = (t) => left + ((t - t0) / (t1 - t0)) * plotW;
+  let y = 26, out = [];
+  const label = (txt, yy, sub) => out.push(`<text x="8" y="${yy}" font-size="12" font-weight="600" fill="${css("--ink")}">${esc(txt)}</text>` + (sub ? `<text x="8" y="${yy + 14}" font-size="11" fill="${css("--muted")}">${esc(sub)}</text>` : ""));
+  // axis
+  const ticks = 8;
+  for (let i = 0; i <= ticks; i++) {
+    const t = t0 + ((t1 - t0) * i) / ticks;
+    out.push(`<line x1="${x(t)}" x2="${x(t)}" y1="18" y2="__H__" stroke="${css("--line")}"/><text x="${x(t)}" y="12" font-size="11" text-anchor="middle" fill="${css("--muted")}">${(t - (win.start ?? t0)).toFixed(1)}s</text>`);
+  }
+  // migration window shading
+  if (win.start != null && win.end != null) out.push(`<rect x="${x(win.start)}" y="18" width="${Math.max(1, x(win.end) - x(win.start))}" height="__H__" fill="${css("--amber-bg")}" opacity="0.55"/>`);
+  // statements
+  label("Migration", y + 14, "statements");
+  for (const s of A.statements) {
+    if (s.start == null) continue;
+    const col = s.status === "ok" ? css("--accent") : s.status === "rolled back" ? css("--grey") : css("--red");
+    const w = Math.max(2, x(s.end ?? s.start) - x(s.start));
+    out.push(`<rect x="${x(s.start)}" y="${y}" width="${w}" height="24" rx="3" fill="${col}" data-tip="${esc(`${s.migration} #${s.index} · ${s.status} · ${fmt(s.seconds, 3)}s\n${s.sql.slice(0, 300)}${s.error ? "\n" + s.error : ""}`)}"/>`);
+    if (w > 60) out.push(`<text x="${x(s.start) + 5}" y="${y + 16}" font-size="11" fill="#fff" pointer-events="none">${esc(s.sql.slice(0, Math.floor(w / 7)))}</text>`);
+  }
+  y += 40;
+  // locks held
+  const held = (obs.held || []).filter((h) => h.granted && !/AccessShare/.test(h.mode));
+  const heldKeys = [...new Set(held.map((h) => h.relation + " " + h.mode))].slice(0, 6);
+  if (heldKeys.length) {
+    label("Locks held", y + 14, "by the migration");
+    heldKeys.forEach((k, i) => {
+      for (const h of held.filter((h) => h.relation + " " + h.mode === k)) {
+        const strong = /AccessExclusive|^Share|Exclusive/.test(h.mode) && !/RowExclusive|ShareUpdate/.test(h.mode);
+        out.push(`<rect x="${x(h.start)}" y="${y + i * 14}" width="${Math.max(2, x(h.end) - x(h.start))}" height="11" rx="2" fill="${strong ? css("--red") : css("--amber")}" opacity=".85" data-tip="${esc(`${h.mode} on ${h.relation}\n${fmt(h.start)}–${fmt(h.end)}s`)}"/>`);
+      }
+      out.push(`<text x="${left - 6}" y="${y + i * 14 + 9}" font-size="10" text-anchor="end" fill="${css("--muted")}">${esc(trunc(k.replace("Lock", "").replace("public.", ""), 24))}</text>`);
+    });
+    y += Math.max(30, heldKeys.length * 14 + 12);
+  }
+  // waits
+  const waits = obs.waits || [];
+  const sessions = [...new Set(waits.map((w) => w.session))].sort();
+  label("Lock waits", y + 14, sessions.length ? "who waited" : "none observed");
+  sessions.forEach((s, i) => {
+    for (const w of waits.filter((w) => w.session === s)) {
+      out.push(`<rect x="${x(w.start)}" y="${y + i * 14}" width="${Math.max(2, x(w.end) - x(w.start))}" height="11" rx="2" fill="${s === "lockdrill-migration" ? css("--amber") : css("--red")}" data-tip="${esc(`${s} waited ${fmt(w.end - w.start)}s (${w.wait_event})\nblocked by: ${w.blocked_by.join(", ")}\n${w.query}`)}"/>`);
+    }
+    out.push(`<text x="${left - 6}" y="${y + i * 14 + 9}" font-size="10" text-anchor="end" fill="${css("--muted")}">${esc(trunc(s.replace("lockdrill-", ""), 24))}</text>`);
+  });
+  y += Math.max(42, sessions.length * 14 + 12);
+  // latency
+  const ser = W.series || [];
+  const lh = 150;
+  label("Workload latency", y + 14, "line: worst per 100 ms");
+  out.push(`<text x="8" y="${y + 42}" font-size="11" fill="${css("--muted")}">bars: one slow query,</text><text x="8" y="${y + 56}" font-size="11" fill="${css("--muted")}">start to finish (log scale)</text>`);
+  const maxMs = Math.max(10, ...ser.map((s) => s.max_ms));
+  const ly = (ms) => y + lh - (Math.log10(Math.max(0.1, ms)) + 1) / (Math.log10(maxMs) + 1) * lh;
+  for (const ms of [1, 10, 100, 1000, 10000].filter((m) => m <= maxMs * 1.01)) {
+    out.push(`<line x1="${left}" x2="${width - right}" y1="${ly(ms)}" y2="${ly(ms)}" stroke="${css("--line")}" stroke-dasharray="3 3"/><text x="${left - 6}" y="${ly(ms) + 3}" font-size="10" text-anchor="end" fill="${css("--muted")}">${ms >= 1000 ? ms / 1000 + "s" : ms + "ms"}</text>`);
+  }
+  for (const kind of ["read", "write"]) {
+    const pts = ser.filter((s) => s.kind === kind);
+    if (!pts.length) continue;
+    out.push(`<polyline fill="none" stroke="${kind === "read" ? css("--read") : css("--write")}" stroke-width="1.5" points="${pts.map((p) => `${x(p.t + 0.05).toFixed(1)},${ly(p.max_ms).toFixed(1)}`).join(" ")}"/>`);
+    for (const p of pts.filter((p) => p.err)) out.push(`<text x="${x(p.t + 0.05)}" y="${ly(p.max_ms) + 4}" font-size="12" text-anchor="middle" fill="${css("--red")}" font-weight="700" data-tip="${esc(`${p.err} ${kind} error(s) at ${fmt(p.t)}s`)}">×</text>`);
+    for (const p of pts) out.push(`<rect x="${x(p.t)}" y="${y}" width="${Math.max(1, x(p.t + 0.1) - x(p.t))}" height="${lh}" fill="transparent" data-tip="${esc(`${kind}s ${fmt(p.t, 1)}s: ${p.n} done, worst ${fmt(p.max_ms, 1)} ms${p.err ? ", " + p.err + " errors" : ""}`)}"/>`);
+  }
+  // individual slow operations: a segment from start to finish at their latency
+  for (const r of (W.slow || []).filter((r) => r.ms >= 100)) {
+    const yy = ly(r.ms), col = r.status !== "ok" ? css("--red") : r.kind === "write" ? css("--write") : css("--read");
+    out.push(`<line x1="${x(r.t)}" x2="${Math.max(x(r.t) + 2, x(Math.min(t1, r.t + r.ms / 1000)))}" y1="${yy}" y2="${yy}" stroke="${col}" stroke-width="3" stroke-linecap="round" opacity=".8" data-tip="${esc(`${r.op} (${r.kind}) on client ${r.client}: ${fmt(r.ms, 1)} ms, ${r.status}${r.error ? "\n" + r.error : ""}`)}"/>`);
+  }
+  y += lh + 16;
+  // throughput
+  const th = 50;
+  label("Throughput", y + 14, "ops per 100 ms (red: failed)");
+  const maxN = Math.max(1, ...ser.map((s) => s.n));
+  for (const p of ser) {
+    const h = (p.n / maxN) * th, off = p.kind === "write" ? 0 : 0;
+    out.push(`<rect x="${x(p.t) + (p.kind === "write" ? 1 : 0)}" y="${y + th - h + off}" width="${Math.max(1, x(p.t + 0.1) - x(p.t) - 1)}" height="${h}" fill="${p.kind === "read" ? css("--read") : css("--write")}" opacity=".55"/>`);
+    if (p.err) { const eh = (p.err / maxN) * th; out.push(`<rect x="${x(p.t)}" y="${y + th - eh}" width="${Math.max(1, x(p.t + 0.1) - x(p.t) - 1)}" height="${eh}" fill="${css("--red")}" opacity=".8" data-tip="${esc(`${p.err} failed ${p.kind}s at ${fmt(p.t, 1)}s`)}"/>`); }
+  }
+  y += th + 10;
+  const H = y;
+  $("timeline").innerHTML = `<svg viewBox="0 0 ${width} ${H}" role="img" aria-label="Rehearsal timeline">${out.join("").replaceAll("__H__", String(H - 18))}</svg>`;
+  $("legend").innerHTML = [["--amber-bg", "migration window"], ["--accent", "statement"], ["--red", "strong lock / blocked wait"], ["--amber", "weaker lock / migration waiting"], ["--read", "reads"], ["--write", "writes"]].map(([c, l]) => `<span><span class="sw" style="background:var(${c})"></span>${l}</span>`).join("");
+  $("tl-note").textContent = `Time is relative to the migration start. Locks sampled every ${Math.round((obs.interval || 0.05) * 1000)} ms (${obs.samples || 0} samples). Hover for details.`;
+}
+drawTimeline();
+let rt; addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(drawTimeline, 150); });
+</script>
+</body>
+</html>

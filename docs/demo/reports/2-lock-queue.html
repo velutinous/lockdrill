@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:">
+<title>Lockdrill: 2 · Lock queue behind a long report (problems observed)</title>
+<style>
+:root{--bg:#f6f7f9;--panel:#fff;--ink:#17191c;--muted:#5d6570;--line:#e3e6ea;--soft:#eef1f4;
+--red:#cf222e;--red-bg:#ffebe9;--amber:#9a6700;--amber-bg:#fff8c5;--green:#1a7f37;--green-bg:#dafbe1;--grey:#57606a;--grey-bg:#eaeef2;
+--read:#2f6fde;--write:#8250df;--accent:#0b5cad;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1115;--panel:#171a20;--ink:#e6e8eb;--muted:#9aa3ad;--line:#2a2f37;--soft:#1f242b;
+--red:#ff7b72;--red-bg:#3b1618;--amber:#e3b341;--amber-bg:#3a2e0b;--green:#56d364;--green-bg:#12301b;--grey:#9aa3ad;--grey-bg:#232830;--read:#6ea8ff;--write:#b58cff;--accent:#6ea8ff}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{background:var(--panel);border-bottom:1px solid var(--line);padding:20px 28px}
+header .brand{font:600 12px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+h1{font-size:22px;margin:4px 0 6px}
+h2{font-size:16px;margin:0 0 12px}
+h3{font-size:14px;margin:16px 0 8px}
+main{max-width:1280px;margin:0 auto;padding:20px 28px 60px}
+.meta{color:var(--muted);display:flex;flex-wrap:wrap;gap:6px 18px}
+.meta b{color:var(--ink);font-weight:600}
+.verdict{display:inline-block;padding:2px 10px;border-radius:999px;font-weight:600;font-size:13px;vertical-align:middle;margin-left:8px}
+.v-problems{background:var(--red-bg);color:var(--red)}.v-ok{background:var(--green-bg);color:var(--green)}.v-inc{background:var(--grey-bg);color:var(--grey)}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:18px 20px;margin-top:18px}
+.buckets{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:18px}
+@media (max-width:900px){.buckets{grid-template-columns:1fr 1fr}}
+.bucket{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px;border-top:4px solid var(--c)}
+.bucket .n{font-size:28px;font-weight:700;color:var(--c)}
+.bucket .l{font-weight:600}
+.bucket .d{color:var(--muted);font-size:12.5px}
+.items{list-style:none;margin:0;padding:0}
+.items li{border-top:1px solid var(--line);padding:9px 0}
+.items li:first-child{border-top:0}
+.items .t{font-weight:600}
+.items .x{color:var(--muted)}
+.tag{display:inline-block;font:600 11px var(--mono);padding:1px 6px;border-radius:4px;margin-right:6px;vertical-align:1px}
+.t-red{background:var(--red-bg);color:var(--red)}.t-amber{background:var(--amber-bg);color:var(--amber)}.t-green{background:var(--green-bg);color:var(--green)}.t-grey{background:var(--grey-bg);color:var(--grey)}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+@media (max-width:900px){.cols{grid-template-columns:1fr}}
+.cols .card{margin-top:0}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--muted);font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.03em}
+code,pre,.mono{font-family:var(--mono);font-size:12.5px}
+pre{background:var(--soft);padding:8px 10px;border-radius:6px;white-space:pre-wrap;word-break:break-word;margin:4px 0}
+.sql{max-width:520px}
+#timeline{width:100%;overflow:hidden}
+#timeline svg{display:block;width:100%;height:auto}
+.legend{display:flex;flex-wrap:wrap;gap:14px;color:var(--muted);font-size:12.5px;margin-bottom:8px}
+.sw{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+#tip{position:fixed;pointer-events:none;background:var(--ink);color:var(--bg);padding:8px 10px;border-radius:6px;font-size:12px;max-width:420px;display:none;z-index:9;white-space:pre-wrap;line-height:1.4}
+.matrix td.pass{color:var(--green);font-weight:600}.matrix td.fail{color:var(--red);font-weight:600}.matrix td.na{color:var(--muted)}
+details summary{cursor:pointer;color:var(--accent)}
+.kv{display:grid;grid-template-columns:max-content 1fr;gap:4px 16px;font-size:13px}
+.kv div:nth-child(odd){color:var(--muted)}
+.note{color:var(--muted);font-size:12.5px}
+footer{color:var(--muted);text-align:center;font-size:12px;margin-top:30px}
+a{color:var(--accent)}
+</style>
+</head>
+<body>
+<div id="tip"></div>
+<header><div class="brand">Lockdrill rehearsal report</div><h1 id="title"></h1><div class="meta" id="meta"></div></header>
+<main>
+<div class="buckets" id="buckets"></div>
+<div class="card"><h2>Timeline</h2><div class="legend" id="legend"></div><div id="timeline"></div>
+<p class="note" id="tl-note"></p></div>
+<div class="card"><h2>Observed problems</h2><ul class="items" id="problems"></ul></div>
+<div class="card"><h2>Static risk indicators</h2><p class="note">What PostgreSQL documents these statements do, from parsing the SQL. "Seen in rehearsal" says whether this run reproduced it.</p><div id="static"></div></div>
+<div class="cols">
+<div class="card"><h2>Successful checks</h2><ul class="items" id="passed"></ul></div>
+<div class="card"><h2>Inconclusive</h2><ul class="items" id="inconclusive"></ul><div id="notes"></div></div>
+</div>
+<div class="card"><h2>Migration statements</h2><div id="statements"></div></div>
+<div class="cols">
+<div class="card"><h2>Application compatibility</h2><div id="apps"></div></div>
+<div class="card"><h2>Workload</h2><div id="workload"></div></div>
+</div>
+<div class="card"><h2>Recovery</h2><div id="recovery"></div></div>
+<div class="cols">
+<div class="card"><h2>How to read this</h2><ul id="interp"></ul></div>
+<div class="card"><h2>Environment</h2><div id="env"></div></div>
+</div>
+<footer>Generated by Lockdrill <span id="ver"></span>. Synthetic data only; durations are not a production forecast.</footer>
+</main>
+<script id="report-data" type="application/json">{"tool": {"name": "lockdrill", "version": "0.1.0b1"}, "run_id": "19e787b4", "lab": "2 \u00b7 Lock queue behind a long report", "started_at": "2026-12-07T02:31:30Z", "status": "complete", "phases": [{"phase": "provision disposable PostgreSQL", "start": 0.0029, "end": 1.1978, "status": "ok"}, {"phase": "baseline schema", "start": 1.1978, "end": 1.2805, "status": "ok"}, {"phase": "synthetic data", "start": 1.2805, "end": 8.998, "status": "ok"}, {"phase": "checks before migration", "start": 9.2903, "end": 9.6213, "status": "ok"}, {"phase": "workload warm-up", "start": 9.6273, "end": 11.1319, "status": "ok"}, {"phase": "migration under workload", "start": 11.1319, "end": 12.7016, "status": "ok"}, {"phase": "workload cool-down", "start": 12.7017, "end": 14.7018, "status": "ok"}, {"phase": "checks after migration", "start": 14.714, "end": 15.0197, "status": "ok"}, {"phase": "recovery rehearsal: transaction", "start": 15.0198, "end": 19.5516, "status": "ok"}, {"phase": "recovery rehearsal: down", "start": 19.5516, "end": 21.772, "status": "ok"}, {"phase": "recovery rehearsal: restore", "start": 21.7721, "end": 27.456, "status": "ok"}, {"phase": "teardown", "start": 28.0374, "end": 28.6184, "status": "ok"}], "static": [{"rule": "LD010", "severity": "medium", "title": "Strong lock requested without lock_timeout", "detail": "This statement waits for ACCESS EXCLUSIVE on orders. While it waits behind any open transaction, every new query on the table queues behind it, so a short statement can still stall all traffic.", "migration": "2_add_gift_message.up", "statement": 0, "sql": "ALTER TABLE orders ADD COLUMN gift_message text", "table": "orders", "lock": "ACCESS EXCLUSIVE", "safer": "SET lock_timeout = '2s' (or similar) at the start of the migration and retry the deploy if it times out.", "docs": "https://www.postgresql.org/docs/current/runtime-config-client.html#GUC-LOCK-TIMEOUT", "tags": ["locking", "lock-queue"], "observed": "confirmed: 6 client(s) waited on it, longest 1.55s"}], "plans": [{"migration": "2_add_gift_message", "mode": "single statement (autocommit)", "statements": 1, "has_down": true}], "config": {"framework": "golang-migrate", "current": 1, "target": null, "limits": {"total_timeout": 600.0, "statement_timeout": 120.0, "lock_timeout": null, "max_lock_wait": 0.5, "sample_interval": 0.05}, "workload": {"clients": 6, "warmup": 1.5, "cooldown": 2.0, "statement_timeout": 8.0, "think_time": 0.005, "operations": [{"name": "view-order", "kind": "read", "weight": 5.0, "hold": 0.0, "sql": "SELECT o.id, o.status, o.total_cents, c.name FROM orders o JOIN customers c ON c.id = o.customer_id WHERE o.id = %(id)s"}, {"name": "place-order", "kind": "write", "weight": 2.0, "hold": 0.0, "sql": "INSERT INTO orders (customer_id, status, total_cents) VALUES (%(cid)s, 'pending', %(total)s)"}, {"name": "monthly-report", "kind": "read", "weight": 1.0, "hold": 3.0, "sql": "SELECT status, count(*), sum(total_cents) FROM orders GROUP BY status"}]}, "recovery": ["transaction", "down", "restore"]}, "host": {"platform": "Linux-6.18.44-fc-v1252-x86_64-with-glibc2.39", "python": "3.13.18", "cpus": 4}, "environment": {"server": {"provisioner": "docker", "image": "postgres:17", "container": "lockdrill-19e787b4", "memory_limit": "1g", "cpu_limit": "2"}, "version": "PostgreSQL 17.12 (Debian 17.12-1.pgdg13+1) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit", "server_version_num": 170012, "settings": {"server_version": "17.12 (Debian 17.12-1.pgdg13+1)", "shared_buffers": "128MB", "work_mem": "4MB", "maintenance_work_mem": "64MB", "max_wal_size": "1GB", "checkpoint_timeout": "5min", "synchronous_commit": "on", "fsync": "on", "full_page_writes": "on", "wal_level": "replica", "max_parallel_maintenance_workers": "0", "effective_io_concurrency": "1", "autovacuum": "on", "default_transaction_isolation": "read committed", "lock_timeout": "0", "statement_timeout": "0", "deadlock_timeout": "1s", "max_connections": "100"}, "custom_settings": {"shared_buffers": "128MB", "maintenance_work_mem": "64MB", "max_parallel_maintenance_workers": "0"}}, "dataset": {"seed": 20261207, "tables": {"customers": {"rows": 50000, "fingerprint": "20a23bbb8da2ec76", "seconds": 0.288}, "orders": {"rows": 600000, "fingerprint": "d740da1ee23da7eb", "seconds": 5.398}}, "fingerprint": "c5ce2b4275d558f3", "table_bytes": {"orders": 65888256, "customers": 8839168, "schema_migrations": 57344}, "database_bytes": 82756111}, "migration_window": {"start": 11.1459, "end": 12.7016}, "migrations": [{"version": 2, "name": "add_gift_message", "direction": "up", "mode": "single statement (autocommit)", "status": "ok", "start": 11.1545, "end": 12.6927, "failure": null, "left_dirty": false, "schema_diff": {"added": [{"object": "column public.orders.gift_message", "now": "text"}], "removed": [], "changed": [], "equal": false}, "statements": [{"index": 0, "sql": "ALTER TABLE orders ADD COLUMN gift_message text", "start": 11.1571, "end": 12.6918, "seconds": 1.5347, "status": "ok", "sqlstate": null, "error": null, "locks": [], "rewrites": [], "transactional": false}]}], "observer": {"interval": 0.05, "samples": 102, "max_sample_ms": 2.57, "errors": [], "waits": [{"pid": 79, "session": "lockdrill-workload-0", "wait_event": "relation", "blocked_by": ["lockdrill-migration"], "query": "SELECT o.id, o.status, o.total_cents, c.name FROM orders o JOIN customers c ON c.id = o.customer_id WHERE o.id = $1", "start": 11.1807, "end": 12.7347}, {"pid": 80, "session": "lockdrill-workload-1", "wait_event": "relation", "blocked_by": ["lockdrill-migration"], "query": "SELECT o.id, o.status, o.total_cents, c.name FROM orders o JOIN customers c ON c.id = o.customer_id WHERE o.id = $1", "start": 11.1807, "end": 12.7347}, {"pid": 81, "session": "lockdrill-workload-2", "wait_event": "relation", "blocked_by": ["lockdrill-migration"], "query": "INSERT INTO orders (customer_id, status, total_cents) VALUES ($1, 'pending', $2)", "start": 11.1807, "end": 12.7347}, {"pid": 83, "session": "lockdrill-workload-4", "wait_event": "relation", "blocked_by": ["lockdrill-migration"], "query": "INSERT INTO orders (customer_id, status, total_cents) VALUES ($1, 'pending', $2)", "start": 11.1807, "end": 12.7347}, {"pid": 82, "session": "lockdrill-workload-3", "wait_event": "relation", "blocked_by": ["lockdrill-migration"], "query": "INSERT INTO orders (customer_id, status, total_cents) VALUES ($1, 'pending', $2)", "start": 11.1807, "end": 12.7347}, {"pid": 84, "session": "lockdrill-workload-5", "wait_event": "relation", "blocked_by": ["lockdrill-migration"], "query": "SELECT o.id, o.status, o.total_cents, c.name FROM orders o JOIN customers c ON c.id = o.customer_id WHERE o.id = $1", "start": 11.1807, "end": 12.7347}, {"pid": 88, "session": "lockdrill-migration", "wait_event": "relation", "blocked_by": ["lockdrill-workload-6"], "query": "ALTER TABLE orders ADD COLUMN gift_message text", "start": 11.1807, "end": 12.7347}], "held": [{"relation": "public.orders", "mode": "AccessExclusiveLock", "granted": false, "start": 11.1807, "end": 12.7347}]}, "auto_checks": [], "final_version": {"version": 2, "dirty": false}, "checks": [{"kind": "invariant", "name": "every order has a customer", "phase": "before", "status": "pass", "detail": "expected 0, got 0", "seconds": 0.0392, "sql": "SELECT count(*) FROM orders o LEFT JOIN customers c ON c.id = o.customer_id WHERE c.id IS NULL"}, {"kind": "invariant", "name": "no negative totals", "phase": "before", "status": "pass", "detail": "expected 0, got 0", "seconds": 0.0151, "sql": "SELECT count(*) FROM orders WHERE total_cents \u003c 0"}, {"kind": "app", "name": "command", "phase": "before", "status": "pass", "app": "v1", "role": "previous", "detail": "exit 0: PASS sign up\nPASS read customer\nPASS rename customer\nPASS place order\nPASS view order\nPASS mark paid\nPASS recent orders", "seconds": 0.1724}, {"kind": "invariant", "name": "every order has a customer", "phase": "after", "status": "pass", "detail": "expected 0, got 0", "seconds": 0.0444, "sql": "SELECT count(*) FROM orders o LEFT JOIN customers c ON c.id = o.customer_id WHERE c.id IS NULL"}, {"kind": "invariant", "name": "no negative totals", "phase": "after", "status": "pass", "detail": "expected 0, got 0", "seconds": 0.0145, "sql": "SELECT count(*) FROM orders WHERE total_cents \u003c 0"}, {"kind": "app", "name": "command", "phase": "after", "status": "pass", "app": "v1", "role": "previous", "detail": "exit 0: PASS sign up\nPASS read customer\nPASS rename customer\nPASS place order\nPASS view order\nPASS mark paid\nPASS recent orders", "seconds": 0.2379}], "recovery": [{"path": "transaction", "status": "passed", "seconds": 4.14, "steps": [{"migration": "2_add_gift_message", "status": "passed", "detail": "Ran the file inside BEGIN, then ROLLBACK: schema and data are identical to before.", "schema_diff": null, "data_diff": null}]}, {"path": "down", "status": "passed", "seconds": 2.22, "detail": "All down migrations ran; schema and data match the baseline exactly.", "steps": [{"migration": "2_add_gift_message.down", "status": "passed", "seconds": 0.005100000000002325, "error": null}], "schema_diff": null, "data_diff": null, "recorded_version": [1, false]}, {"path": "restore", "status": "passed", "seconds": 5.383, "detail": "The restored database matches the pre-migration baseline (schema and every row). Restore time here reflects the synthetic dataset size only.", "steps": [{"step": "pg_dump -Fc of the pre-migration database", "status": "passed", "seconds": 1.854}, {"step": "apply migrations (1/1 succeeded)", "status": "passed"}, {"step": "pg_restore into a new database", "status": "passed", "seconds": 1.358}], "schema_diff": null, "data_diff": null}], "finished_at": "2026-12-07T02:31:58Z", "duration": 28.0374, "workload": {"client_errors": [], "operations": {"monthly-report": {"kind": "read", "count": 2, "statuses": {"ok": 2}, "p50_ms": 32.12, "p95_ms": 33.16, "p99_ms": 33.16, "max_ms": 33.16}, "place-order": {"kind": "write", "count": 1063, "statuses": {"ok": 1063}, "p50_ms": 0.66, "p95_ms": 1.31, "p99_ms": 3.01, "max_ms": 1534.86}, "view-order": {"kind": "read", "count": 2642, "statuses": {"ok": 2642}, "p50_ms": 0.45, "p95_ms": 0.76, "p99_ms": 1.4, "max_ms": 1534.22}}, "operations_during_migration": {"monthly-report": {"kind": "read", "count": 1, "statuses": {"ok": 1}, "p50_ms": 32.12, "p95_ms": 32.12, "p99_ms": 32.12, "max_ms": 32.12}, "place-order": {"kind": "write", "count": 8, "statuses": {"ok": 8}, "p50_ms": 0.75, "p95_ms": 1534.86, "p99_ms": 1534.86, "max_ms": 1534.86}, "view-order": {"kind": "read", "count": 16, "statuses": {"ok": 16}, "p50_ms": 0.52, "p95_ms": 1534.22, "p99_ms": 1534.22, "max_ms": 1534.22}}, "series": [{"t": 9.6, "kind": "read", "n": 37, "err": 0, "max_ms": 33.157}, {"t": 9.6, "kind": "write", "n": 12, "err": 0, "max_ms": 6.574}, {"t": 9.7, "kind": "read", "n": 68, "err": 0, "max_ms": 2.573}, {"t": 9.7, "kind": "write", "n": 33, "err": 0, "max_ms": 2.658}, {"t": 9.8, "kind": "read", "n": 75, "err": 0, "max_ms": 0.901}, {"t": 9.8, "kind": "write", "n": 29, "err": 0, "max_ms": 1.258}, {"t": 9.9, "kind": "read", "n": 77, "err": 0, "max_ms": 0.764}, {"t": 9.9, "kind": "write", "n": 29, "err": 0, "max_ms": 1.285}, {"t": 10.0, "kind": "read", "n": 84, "err": 0, "max_ms": 0.676}, {"t": 10.0, "kind": "write", "n": 22, "err": 0, "max_ms": 1.559}, {"t": 10.1, "kind": "read", "n": 71, "err": 0, "max_ms": 0.808}, {"t": 10.1, "kind": "write", "n": 34, "err": 0, "max_ms": 1.603}, {"t": 10.2, "kind": "read", "n": 71, "err": 0, "max_ms": 0.668}, {"t": 10.2, "kind": "write", "n": 34, "err": 0, "max_ms": 2.644}, {"t": 10.3, "kind": "read", "n": 77, "err": 0, "max_ms": 0.685}, {"t": 10.3, "kind": "write", "n": 29, "err": 0, "max_ms": 0.797}, {"t": 10.4, "kind": "read", "n": 73, "err": 0, "max_ms": 0.633}, {"t": 10.4, "kind": "write", "n": 34, "err": 0, "max_ms": 1.371}, {"t": 10.5, "kind": "read", "n": 82, "err": 0, "max_ms": 0.987}, {"t": 10.5, "kind": "write", "n": 23, "err": 0, "max_ms": 1.879}, {"t": 10.6, "kind": "read", "n": 81, "err": 0, "max_ms": 0.748}, {"t": 10.6, "kind": "write", "n": 26, "err": 0, "max_ms": 1.135}, {"t": 10.7, "kind": "read", "n": 83, "err": 0, "max_ms": 1.046}, {"t": 10.7, "kind": "write", "n": 25, "err": 0, "max_ms": 0.818}, {"t": 10.8, "kind": "read", "n": 76, "err": 0, "max_ms": 1.368}, {"t": 10.8, "kind": "write", "n": 27, "err": 0, "max_ms": 1.471}, {"t": 10.9, "kind": "read", "n": 82, "err": 0, "max_ms": 0.774}, {"t": 10.9, "kind": "write", "n": 26, "err": 0, "max_ms": 0.969}, {"t": 11.0, "kind": "read", "n": 72, "err": 0, "max_ms": 0.744}, {"t": 11.0, "kind": "write", "n": 32, "err": 0, "max_ms": 1.987}, {"t": 11.1, "kind": "read", "n": 42, "err": 0, "max_ms": 1534.219}, {"t": 11.1, "kind": "write", "n": 26, "err": 0, "max_ms": 1534.858}, {"t": 12.6, "kind": "read", "n": 6, "err": 0, "max_ms": 32.115}, {"t": 12.6, "kind": "write", "n": 1, "err": 0, "max_ms": 1.958}, {"t": 12.7, "kind": "read", "n": 79, "err": 0, "max_ms": 3.713}, {"t": 12.7, "kind": "write", "n": 25, "err": 0, "max_ms": 2.406}, {"t": 12.8, "kind": "read", "n": 76, "err": 0, "max_ms": 0.691}, {"t": 12.8, "kind": "write", "n": 30, "err": 0, "max_ms": 1.579}, {"t": 12.9, "kind": "read", "n": 80, "err": 0, "max_ms": 0.825}, {"t": 12.9, "kind": "write", "n": 26, "err": 0, "max_ms": 0.987}, {"t": 13.0, "kind": "read", "n": 70, "err": 0, "max_ms": 1.147}, {"t": 13.0, "kind": "write", "n": 36, "err": 0, "max_ms": 1.632}, {"t": 13.1, "kind": "read", "n": 75, "err": 0, "max_ms": 0.836}, {"t": 13.1, "kind": "write", "n": 32, "err": 0, "max_ms": 0.793}, {"t": 13.2, "kind": "read", "n": 67, "err": 0, "max_ms": 0.846}, {"t": 13.2, "kind": "write", "n": 39, "err": 0, "max_ms": 1.775}, {"t": 13.3, "kind": "read", "n": 75, "err": 0, "max_ms": 0.568}, {"t": 13.3, "kind": "write", "n": 33, "err": 0, "max_ms": 0.772}, {"t": 13.4, "kind": "read", "n": 70, "err": 0, "max_ms": 0.682}, {"t": 13.4, "kind": "write", "n": 36, "err": 0, "max_ms": 1.815}, {"t": 13.5, "kind": "read", "n": 79, "err": 0, "max_ms": 1.066}, {"t": 13.5, "kind": "write", "n": 27, "err": 0, "max_ms": 2.58}, {"t": 13.6, "kind": "read", "n": 80, "err": 0, "max_ms": 1.556}, {"t": 13.6, "kind": "write", "n": 22, "err": 0, "max_ms": 1.273}, {"t": 13.7, "kind": "read", "n": 77, "err": 0, "max_ms": 0.79}, {"t": 13.7, "kind": "write", "n": 31, "err": 0, "max_ms": 3.296}, {"t": 13.8, "kind": "read", "n": 74, "err": 0, "max_ms": 0.664}, {"t": 13.8, "kind": "write", "n": 34, "err": 0, "max_ms": 1.455}, {"t": 13.9, "kind": "read", "n": 71, "err": 0, "max_ms": 2.412}, {"t": 13.9, "kind": "write", "n": 32, "err": 0, "max_ms": 3.046}, {"t": 14.0, "kind": "read", "n": 75, "err": 0, "max_ms": 0.947}, {"t": 14.0, "kind": "write", "n": 30, "err": 0, "max_ms": 3.011}, {"t": 14.1, "kind": "read", "n": 80, "err": 0, "max_ms": 0.78}, {"t": 14.1, "kind": "write", "n": 27, "err": 0, "max_ms": 1.33}, {"t": 14.2, "kind": "read", "n": 73, "err": 0, "max_ms": 1.112}, {"t": 14.2, "kind": "write", "n": 31, "err": 0, "max_ms": 0.97}, {"t": 14.3, "kind": "read", "n": 72, "err": 0, "max_ms": 1.044}, {"t": 14.3, "kind": "write", "n": 32, "err": 0, "max_ms": 1.71}, {"t": 14.4, "kind": "read", "n": 68, "err": 0, "max_ms": 0.992}, {"t": 14.4, "kind": "write", "n": 37, "err": 0, "max_ms": 1.042}, {"t": 14.5, "kind": "read", "n": 75, "err": 0, "max_ms": 1.194}, {"t": 14.5, "kind": "write", "n": 29, "err": 0, "max_ms": 1.387}, {"t": 14.6, "kind": "read", "n": 70, "err": 0, "max_ms": 1.838}, {"t": 14.6, "kind": "write", "n": 32, "err": 0, "max_ms": 1.468}, {"t": 14.7, "kind": "read", "n": 1, "err": 0, "max_ms": 3.874}], "slow": [{"t": 11.1578, "ms": 1534.858, "op": "place-order", "kind": "write", "client": 4, "status": "ok", "sqlstate": null, "error": null}, {"t": 11.1581, "ms": 1534.489, "op": "place-order", "kind": "write", "client": 3, "status": "ok", "sqlstate": null, "error": null}, {"t": 11.1583, "ms": 1534.219, "op": "view-order", "kind": "read", "client": 0, "status": "ok", "sqlstate": null, "error": null}, {"t": 11.1624, "ms": 1530.275, "op": "place-order", "kind": "write", "client": 2, "status": "ok", "sqlstate": null, "error": null}, {"t": 11.162, "ms": 1529.958, "op": "view-order", "kind": "read", "client": 5, "status": "ok", "sqlstate": null, "error": null}, {"t": 11.1623, "ms": 1529.904, "op": "view-order", "kind": "read", "client": 1, "status": "ok", "sqlstate": null, "error": null}], "total": 3707}, "analysis": {"verdict": "problems observed", "counts": {"static": 1, "problems": 2, "passed": 10, "inconclusive": 0}, "problems": [{"id": "blocking:2_add_gift_message:0", "title": "2_add_gift_message statement 0 blocked the workload", "detail": "3 write(s) and 3 read(s) took longer than 0.5s while it ran; 6 client(s) waited on its lock for up to 1.55s. Completed operations fell from 1047/s before the migration to 1/s while it ran. The statement took 1.53s on 650,000 synthetic rows.", "sql": "ALTER TABLE orders ADD COLUMN gift_message text"}, {"id": "queued:2_add_gift_message:0", "title": "2_add_gift_message statement 0 waited 1.55s for its lock", "detail": "It queued behind lockdrill-workload-6. While a strong lock request waits, later queries on the same table queue behind it (the lock queue). Use lock_timeout and retry.", "sql": "ALTER TABLE orders ADD COLUMN gift_message text"}], "passed": [{"id": "migration:2_add_gift_message", "title": "Migration 2_add_gift_message applied", "detail": "1 statement(s) in 1.54s (single statement (autocommit))."}, {"id": "workload", "title": "Workload ran without errors", "detail": "3,707 operations from 6 clients, none failed."}, {"id": "app:v1:after", "title": "App v1 (previous) works against the migrated schema", "detail": "1 check(s) passed after the migration."}, {"id": "invariant:every order has a customer:before", "title": "Invariant every order has a customer (before migration)", "detail": "expected 0, got 0"}, {"id": "invariant:no negative totals:before", "title": "Invariant no negative totals (before migration)", "detail": "expected 0, got 0"}, {"id": "invariant:every order has a customer:after", "title": "Invariant every order has a customer (after migration)", "detail": "expected 0, got 0"}, {"id": "invariant:no negative totals:after", "title": "Invariant no negative totals (after migration)", "detail": "expected 0, got 0"}, {"id": "recovery:transaction", "title": "Recovery path 'transaction': passed", "detail": "2_add_gift_message: passed"}, {"id": "recovery:down", "title": "Recovery path 'down': passed", "detail": "All down migrations ran; schema and data match the baseline exactly."}, {"id": "recovery:restore", "title": "Recovery path 'restore': passed", "detail": "The restored database matches the pre-migration baseline (schema and every row). Restore time here reflects the synthetic dataset size only."}], "inconclusive": [], "notes": [], "statements": [{"index": 0, "sql": "ALTER TABLE orders ADD COLUMN gift_message text", "start": 11.1571, "end": 12.6918, "seconds": 1.5347, "status": "ok", "sqlstate": null, "error": null, "locks": [], "rewrites": [], "transactional": false, "migration": "2_add_gift_message", "evidence": {"ops_per_s_before": 1047.2, "ops_per_s_during": 1.3, "blocked_sessions": 6, "longest_wait": 1.554, "ops_started": 7, "slow_ops": 6, "slow_writes": 3, "slow_reads": 3, "errors": 0, "waited_for_lock": 1.554, "waited_on": ["lockdrill-workload-6"]}}], "rows_total": 650000, "interpretation": ["This was a rehearsal on 650,000 synthetic rows (79 MB). Statement durations grow with table size, I/O speed and cache state, so they are not a forecast of production downtime.", "The workload was 6 client(s) with 5 ms think time. Production traffic, connection pools and retry behaviour differ; a lock that blocked 6 clients here blocks every client that touches the table in production.", "Lock-queue stalls depend on long transactions that are running when the migration starts. This rehearsal only has the long transactions the workload defines (operations with 'hold').", "Server: PostgreSQL 17.12 (Debian 17.12-1.pgdg13+1) on x86_64-pc-linux-gnu via docker (CPU limit 2, memory limit 1g). Settings such as shared_buffers, maintenance_work_mem and max_parallel_maintenance_workers change index build and rewrite times; the values used are listed under Environment.", "There is no replication here: WAL volume, standby replay lag and replica query conflicts caused by the migration are not measured.", "Lock waits are sampled every 50 ms, so waits shorter than that can be missed and durations are accurate to about one interval."]}}</script>
+<script>
+"use strict";
+const R = JSON.parse(document.getElementById("report-data").textContent);
+const A = R.analysis;
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const trunc = (s, n) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
+const fmt = (n, d = 2) => (n == null ? "–" : Number(n).toFixed(d));
+const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+
+const verdictCls = A.verdict === "problems observed" ? "v-problems" : A.verdict === "inconclusive" ? "v-inc" : "v-ok";
+$("title").innerHTML = esc(R.lab) + `<span class="verdict ${verdictCls}">${esc(A.verdict)}</span>`;
+const env = R.environment || {};
+const ds = R.dataset || {};
+$("meta").innerHTML = [
+  ["PostgreSQL", (env.version || "?").split(",")[0].replace("PostgreSQL ", "")],
+  ["Rows", A.rows_total.toLocaleString() + " synthetic"],
+  ["Dataset", `seed ${ds.seed ?? "?"} · ${ds.fingerprint ?? "?"}`],
+  ["Run", R.run_id],
+  ["Duration", fmt(R.duration, 1) + " s"],
+  ["Status", R.status],
+  ["Started", R.started_at],
+].map(([k, v]) => `<span>${k} <b>${esc(v)}</b></span>`).join("");
+$("ver").textContent = R.tool?.version || "";
+
+const B = [
+  ["problems", "Observed problems", "What went wrong in this rehearsal", "--red"],
+  ["static", "Static risk indicators", "Documented behaviour of the SQL", "--amber"],
+  ["passed", "Successful checks", "Tested here and passed", "--green"],
+  ["inconclusive", "Inconclusive", "Not established by this run", "--grey"],
+];
+$("buckets").innerHTML = B.map(([k, l, d, c]) => `<div class="bucket" style="--c:var(${c})"><div class="n">${A.counts[k]}</div><div class="l">${l}</div><div class="d">${d}</div></div>`).join("");
+
+function items(el, list, tag, cls) {
+  $(el).innerHTML = list.length ? list.map((i) => `<li><div class="t"><span class="tag ${cls}">${tag}</span>${esc(i.title)}</div><div class="x">${esc(i.detail)}</div>${i.sql ? `<pre>${esc(i.sql)}</pre>` : ""}</li>`).join("") : `<li class="x">None.</li>`;
+}
+items("problems", A.problems, "FAIL", "t-red");
+items("passed", A.passed, "PASS", "t-green");
+items("inconclusive", A.inconclusive, "?", "t-grey");
+if (A.notes.length) $("notes").innerHTML = "<h3>Notes</h3><ul class='items'>" + A.notes.map((i) => `<li><div class="t">${esc(i.title)}</div><div class="x">${esc(i.detail)}</div></li>`).join("") + "</ul>";
+
+$("static").innerHTML = (R.static || []).length ? `<table><tr><th>Rule</th><th>Finding</th><th>Where</th><th>Lock</th><th>Seen in rehearsal</th></tr>` +
+  R.static.map((f) => `<tr><td><span class="tag t-amber">${f.rule}</span><div class="note">${f.severity}</div></td><td><b>${esc(f.title)}</b><div class="x">${esc(f.detail)}</div>${f.safer ? `<div><b>Safer:</b> ${esc(f.safer)}</div>` : ""}${f.docs ? `<a href="${esc(f.docs)}">PostgreSQL docs</a>` : ""}</td><td class="mono">${esc(f.migration)}<br>stmt ${f.statement}</td><td class="mono">${esc(f.lock || "")}</td><td>${esc(f.observed || "")}</td></tr>`).join("") + "</table>" : "<p class='x'>No rule matched.</p>";
+
+// Statements
+$("statements").innerHTML = `<table><tr><th>Migration</th><th>#</th><th>SQL</th><th>Status</th><th>Seconds</th><th>Locks held (in transaction)</th><th>Rewrites</th><th>Workload impact</th></tr>` +
+  A.statements.map((s) => {
+    const ev = s.evidence;
+    const st = s.status === "ok" ? "t-green" : s.status === "not run" || s.status === "rolled back" ? "t-grey" : "t-red";
+    const impact = ev.slow_ops ? `${ev.slow_writes} slow writes, ${ev.slow_reads} slow reads; longest wait ${fmt(ev.longest_wait)}s` : ev.ops_started ? `${ev.ops_started} ops, none slow` : "–";
+    const queued = ev.waited_for_lock ? `<div class="x">waited ${fmt(ev.waited_for_lock)}s for its lock (${esc(ev.waited_on.join(", "))})</div>` : "";
+    return `<tr><td class="mono">${esc(s.migration)}</td><td>${s.index}</td><td class="sql"><pre>${esc(s.sql)}</pre>${s.error ? `<div style="color:var(--red)">${esc(s.error)}</div>` : ""}</td><td><span class="tag ${st}">${esc(s.status)}</span></td><td>${fmt(s.seconds, 3)}</td><td class="mono">${(s.locks || []).map((l) => esc(l.mode.replace("Lock", "")) + " " + esc(l.relation)).join("<br>") || "–"}</td><td class="mono">${esc((s.rewrites || []).join(", ")) || "–"}</td><td>${impact}${queued}</td></tr>`;
+  }).join("") + "</table>";
+
+// App matrix
+(function () {
+  const checks = (R.checks || []).filter((c) => c.kind === "app");
+  if (!checks.length) { $("apps").innerHTML = "<p class='x'>No application checks configured.</p>"; return; }
+  const apps = [...new Set(checks.map((c) => c.app))];
+  let h = "<table class='matrix'><tr><th>App</th><th>Check</th><th>Before migration</th><th>After migration</th></tr>";
+  for (const app of apps) {
+    const names = [...new Set(checks.filter((c) => c.app === app).map((c) => c.name))];
+    names.forEach((n, i) => {
+      const cell = (ph) => { const c = checks.find((x) => x.app === app && x.name === n && x.phase === ph); if (!c) return "<td class='na'>–</td>"; return `<td class="${c.status === "pass" ? "pass" : c.status === "skipped" ? "na" : "fail"}" title="${esc(c.detail || "")}">${c.status}${c.status !== "pass" && c.detail ? `<div class="note">${esc(c.detail)}</div>` : ""}</td>`; };
+      const role = checks.find((c) => c.app === app)?.role;
+      h += `<tr>${i === 0 ? `<td rowspan="${names.length}"><b>${esc(app)}</b><div class="note">${esc(role)} version</div></td>` : ""}<td class="mono">${esc(n)}</td>${cell("before")}${cell("after")}</tr>`;
+    });
+  }
+  $("apps").innerHTML = h + "</table>";
+})();
+
+// Workload table
+(function () {
+  const W = R.workload || {};
+  const ops = W.operations || {};
+  const during = W.operations_during_migration || {};
+  const names = Object.keys(ops);
+  if (!names.length) { $("workload").innerHTML = "<p class='x'>No workload ran.</p>"; return; }
+  let h = `<p class="note">${(W.total || 0).toLocaleString()} operations in total. Latency in ms for successful operations; "during" covers only the migration window.</p><table><tr><th>Operation</th><th>Count</th><th>p95 overall</th><th>p95 during</th><th>Max during</th><th>Errors</th></tr>`;
+  for (const n of names) {
+    const o = ops[n], d = during[n] || {};
+    const errs = Object.entries(o.statuses).filter(([k]) => k !== "ok" && k !== "cancelled").map(([k, v]) => `${v} ${k}`).join(", ");
+    h += `<tr><td><span class="sw" style="background:${o.kind === "write" ? "var(--write)" : "var(--read)"}"></span><b>${esc(n)}</b> <span class="note">${o.kind}</span></td><td>${o.count}</td><td>${fmt(o.p95_ms)}</td><td>${fmt(d.p95_ms)}</td><td>${fmt(d.max_ms)}</td><td>${errs || "0"}</td></tr>`;
+  }
+  $("workload").innerHTML = h + "</table>";
+})();
+
+// Recovery
+(function () {
+  let h = "";
+  const fr = R.failure_recovery;
+  if (fr) {
+    h += `<h3>After the failure in ${esc(fr.migration)}</h3><p><span class="tag ${fr.status === "passed" ? "t-green" : fr.status === "failed" ? "t-red" : "t-grey"}">${esc(fr.status)}</span><b>${esc(fr.path)}</b>: ${esc(fr.summary)}</p>`;
+    if (fr.leftover && !fr.leftover.equal) h += `<div class="note">Left behind by the failure:</div><pre>${esc([...fr.leftover.added.map((x) => "+ " + x.object + "  " + x.now), ...fr.leftover.changed.map((x) => "~ " + x.object + "  " + x.now), ...fr.leftover.removed.map((x) => "- " + x.object)].join("\n"))}</pre>`;
+    if (fr.framework_state) h += `<div class="note">Framework state: ${esc(fr.framework_state)}</div>`;
+    if (fr.operator_steps) h += `<div class="note">Operator steps:</div><pre>${esc(fr.operator_steps.join("\n"))}</pre>`;
+  }
+  const rec = R.recovery || [];
+  if (rec.length) {
+    h += `<h3>Recovery paths, each rehearsed on a fresh copy of the baseline</h3><table><tr><th>Path</th><th>Result</th><th>Detail</th><th>Seconds</th></tr>`;
+    const what = { transaction: "Transactional rollback", down: "Down migration", restore: "Restore from pg_dump" };
+    for (const r of rec) {
+      const cls = r.status === "passed" ? "t-green" : r.status === "failed" ? "t-red" : "t-grey";
+      const steps = (r.steps || []).map((s) => `${s.migration || s.step}: ${s.status}${s.detail ? " – " + s.detail : ""}${s.error ? " – " + s.error : ""}`).join("\n");
+      let extra = "";
+      if (r.data_diff) extra += `<div class="note">Data that did not come back: ${esc(r.data_diff.map((d) => d.table).join(", "))}</div>`;
+      if (r.schema_diff) extra += `<pre>${esc(JSON.stringify(r.schema_diff, null, 1).slice(0, 1500))}</pre>`;
+      h += `<tr><td><b>${what[r.path] || r.path}</b></td><td><span class="tag ${cls}">${esc(r.status)}</span></td><td>${esc(r.detail || "")}${steps ? `<pre>${esc(steps)}</pre>` : ""}${extra}</td><td>${fmt(r.seconds)}</td></tr>`;
+    }
+    h += "</table>";
+  }
+  $("recovery").innerHTML = h || "<p class='x'>Recovery rehearsal not configured.</p>";
+})();
+
+$("interp").innerHTML = A.interpretation.map((l) => `<li>${esc(l)}</li>`).join("");
+(function () {
+  const s = env.settings || {};
+  let h = `<div class="kv"><div>Server</div><div>${esc(env.version || "?")}</div><div>Provisioner</div><div>${esc(JSON.stringify(env.server || {}))}</div>`;
+  h += `<div>Dataset</div><div>${Object.entries(ds.tables || {}).map(([t, v]) => `${esc(t)}: ${v.rows.toLocaleString()}`).join(", ")}</div>`;
+  h += `<div>Host</div><div>${esc((R.host || {}).platform)} · ${esc((R.host || {}).cpus)} CPUs</div></div>`;
+  h += `<details><summary>PostgreSQL settings</summary><div class="kv">${Object.entries(s).map(([k, v]) => `<div class="mono">${esc(k)}</div><div class="mono">${esc(v)}</div>`).join("")}</div></details>`;
+  h += `<details><summary>Workload definition</summary><pre>${esc(JSON.stringify((R.config || {}).workload, null, 2))}</pre></details>`;
+  $("env").innerHTML = h;
+})();
+
+// ---------- Timeline ----------
+const tip = $("tip");
+function showTip(e, text) { tip.textContent = text; tip.style.display = "block"; const x = Math.min(e.clientX + 14, innerWidth - tip.offsetWidth - 8); tip.style.left = x + "px"; tip.style.top = (e.clientY + 14) + "px"; }
+document.addEventListener("mousemove", (e) => { const t = e.target.closest && e.target.closest("[data-tip]"); if (t) showTip(e, t.getAttribute("data-tip")); else tip.style.display = "none"; });
+
+function drawTimeline() {
+  const W = R.workload || {}, obs = R.observer || {}, win = R.migration_window || {};
+  const phases = (R.phases || []).filter((p) => /workload|migration under/.test(p.phase));
+  let t0 = Math.min(...phases.map((p) => p.start), win.start ?? Infinity);
+  let t1 = Math.max(...phases.map((p) => p.end), win.end ?? -Infinity);
+  if (!isFinite(t0) || !isFinite(t1) || t1 <= t0) { $("timeline").innerHTML = "<p class='x'>No timeline: the migration did not run under workload.</p>"; return; }
+  const width = Math.max(640, $("timeline").clientWidth), left = 236, right = 16, plotW = width - left - right;
+  const x = (t) => left + ((t - t0) / (t1 - t0)) * plotW;
+  let y = 26, out = [];
+  const label = (txt, yy, sub) => out.push(`<text x="8" y="${yy}" font-size="12" font-weight="600" fill="${css("--ink")}">${esc(txt)}</text>` + (sub ? `<text x="8" y="${yy + 14}" font-size="11" fill="${css("--muted")}">${esc(sub)}</text>` : ""));
+  // axis
+  const ticks = 8;
+  for (let i = 0; i <= ticks; i++) {
+    const t = t0 + ((t1 - t0) * i) / ticks;
+    out.push(`<line x1="${x(t)}" x2="${x(t)}" y1="18" y2="__H__" stroke="${css("--line")}"/><text x="${x(t)}" y="12" font-size="11" text-anchor="middle" fill="${css("--muted")}">${(t - (win.start ?? t0)).toFixed(1)}s</text>`);
+  }
+  // migration window shading
+  if (win.start != null && win.end != null) out.push(`<rect x="${x(win.start)}" y="18" width="${Math.max(1, x(win.end) - x(win.start))}" height="__H__" fill="${css("--amber-bg")}" opacity="0.55"/>`);
+  // statements
+  label("Migration", y + 14, "statements");
+  for (const s of A.statements) {
+    if (s.start == null) continue;
+    const col = s.status === "ok" ? css("--accent") : s.status === "rolled back" ? css("--grey") : css("--red");
+    const w = Math.max(2, x(s.end ?? s.start) - x(s.start));
+    out.push(`<rect x="${x(s.start)}" y="${y}" width="${w}" height="24" rx="3" fill="${col}" data-tip="${esc(`${s.migration} #${s.index} · ${s.status} · ${fmt(s.seconds, 3)}s\n${s.sql.slice(0, 300)}${s.error ? "\n" + s.error : ""}`)}"/>`);
+    if (w > 60) out.push(`<text x="${x(s.start) + 5}" y="${y + 16}" font-size="11" fill="#fff" pointer-events="none">${esc(s.sql.slice(0, Math.floor(w / 7)))}</text>`);
+  }
+  y += 40;
+  // locks held
+  const held = (obs.held || []).filter((h) => h.granted && !/AccessShare/.test(h.mode));
+  const heldKeys = [...new Set(held.map((h) => h.relation + " " + h.mode))].slice(0, 6);
+  if (heldKeys.length) {
+    label("Locks held", y + 14, "by the migration");
+    heldKeys.forEach((k, i) => {
+      for (const h of held.filter((h) => h.relation + " " + h.mode === k)) {
+        const strong = /AccessExclusive|^Share|Exclusive/.test(h.mode) && !/RowExclusive|ShareUpdate/.test(h.mode);
+        out.push(`<rect x="${x(h.start)}" y="${y + i * 14}" width="${Math.max(2, x(h.end) - x(h.start))}" height="11" rx="2" fill="${strong ? css("--red") : css("--amber")}" opacity=".85" data-tip="${esc(`${h.mode} on ${h.relation}\n${fmt(h.start)}–${fmt(h.end)}s`)}"/>`);
+      }
+      out.push(`<text x="${left - 6}" y="${y + i * 14 + 9}" font-size="10" text-anchor="end" fill="${css("--muted")}">${esc(trunc(k.replace("Lock", "").replace("public.", ""), 24))}</text>`);
+    });
+    y += Math.max(30, heldKeys.length * 14 + 12);
+  }
+  // waits
+  const waits = obs.waits || [];
+  const sessions = [...new Set(waits.map((w) => w.session))].sort();
+  label("Lock waits", y + 14, sessions.length ? "who waited" : "none observed");
+  sessions.forEach((s, i) => {
+    for (const w of waits.filter((w) => w.session === s)) {
+      out.push(`<rect x="${x(w.start)}" y="${y + i * 14}" width="${Math.max(2, x(w.end) - x(w.start))}" height="11" rx="2" fill="${s === "lockdrill-migration" ? css("--amber") : css("--red")}" data-tip="${esc(`${s} waited ${fmt(w.end - w.start)}s (${w.wait_event})\nblocked by: ${w.blocked_by.join(", ")}\n${w.query}`)}"/>`);
+    }
+    out.push(`<text x="${left - 6}" y="${y + i * 14 + 9}" font-size="10" text-anchor="end" fill="${css("--muted")}">${esc(trunc(s.replace("lockdrill-", ""), 24))}</text>`);
+  });
+  y += Math.max(42, sessions.length * 14 + 12);
+  // latency
+  const ser = W.series || [];
+  const lh = 150;
+  label("Workload latency", y + 14, "line: worst per 100 ms");
+  out.push(`<text x="8" y="${y + 42}" font-size="11" fill="${css("--muted")}">bars: one slow query,</text><text x="8" y="${y + 56}" font-size="11" fill="${css("--muted")}">start to finish (log scale)</text>`);
+  const maxMs = Math.max(10, ...ser.map((s) => s.max_ms));
+  const ly = (ms) => y + lh - (Math.log10(Math.max(0.1, ms)) + 1) / (Math.log10(maxMs) + 1) * lh;
+  for (const ms of [1, 10, 100, 1000, 10000].filter((m) => m <= maxMs * 1.01)) {
+    out.push(`<line x1="${left}" x2="${width - right}" y1="${ly(ms)}" y2="${ly(ms)}" stroke="${css("--line")}" stroke-dasharray="3 3"/><text x="${left - 6}" y="${ly(ms) + 3}" font-size="10" text-anchor="end" fill="${css("--muted")}">${ms >= 1000 ? ms / 1000 + "s" : ms + "ms"}</text>`);
+  }
+  for (const kind of ["read", "write"]) {
+    const pts = ser.filter((s) => s.kind === kind);
+    if (!pts.length) continue;
+    out.push(`<polyline fill="none" stroke="${kind === "read" ? css("--read") : css("--write")}" stroke-width="1.5" points="${pts.map((p) => `${x(p.t + 0.05).toFixed(1)},${ly(p.max_ms).toFixed(1)}`).join(" ")}"/>`);
+    for (const p of pts.filter((p) => p.err)) out.push(`<text x="${x(p.t + 0.05)}" y="${ly(p.max_ms) + 4}" font-size="12" text-anchor="middle" fill="${css("--red")}" font-weight="700" data-tip="${esc(`${p.err} ${kind} error(s) at ${fmt(p.t)}s`)}">×</text>`);
+    for (const p of pts) out.push(`<rect x="${x(p.t)}" y="${y}" width="${Math.max(1, x(p.t + 0.1) - x(p.t))}" height="${lh}" fill="transparent" data-tip="${esc(`${kind}s ${fmt(p.t, 1)}s: ${p.n} done, worst ${fmt(p.max_ms, 1)} ms${p.err ? ", " + p.err + " errors" : ""}`)}"/>`);
+  }
+  // individual slow operations: a segment from start to finish at their latency
+  for (const r of (W.slow || []).filter((r) => r.ms >= 100)) {
+    const yy = ly(r.ms), col = r.status !== "ok" ? css("--red") : r.kind === "write" ? css("--write") : css("--read");
+    out.push(`<line x1="${x(r.t)}" x2="${Math.max(x(r.t) + 2, x(Math.min(t1, r.t + r.ms / 1000)))}" y1="${yy}" y2="${yy}" stroke="${col}" stroke-width="3" stroke-linecap="round" opacity=".8" data-tip="${esc(`${r.op} (${r.kind}) on client ${r.client}: ${fmt(r.ms, 1)} ms, ${r.status}${r.error ? "\n" + r.error : ""}`)}"/>`);
+  }
+  y += lh + 16;
+  // throughput
+  const th = 50;
+  label("Throughput", y + 14, "ops per 100 ms (red: failed)");
+  const maxN = Math.max(1, ...ser.map((s) => s.n));
+  for (const p of ser) {
+    const h = (p.n / maxN) * th, off = p.kind === "write" ? 0 : 0;
+    out.push(`<rect x="${x(p.t) + (p.kind === "write" ? 1 : 0)}" y="${y + th - h + off}" width="${Math.max(1, x(p.t + 0.1) - x(p.t) - 1)}" height="${h}" fill="${p.kind === "read" ? css("--read") : css("--write")}" opacity=".55"/>`);
+    if (p.err) { const eh = (p.err / maxN) * th; out.push(`<rect x="${x(p.t)}" y="${y + th - eh}" width="${Math.max(1, x(p.t + 0.1) - x(p.t) - 1)}" height="${eh}" fill="${css("--red")}" opacity=".8" data-tip="${esc(`${p.err} failed ${p.kind}s at ${fmt(p.t, 1)}s`)}"/>`); }
+  }
+  y += th + 10;
+  const H = y;
+  $("timeline").innerHTML = `<svg viewBox="0 0 ${width} ${H}" role="img" aria-label="Rehearsal timeline">${out.join("").replaceAll("__H__", String(H - 18))}</svg>`;
+  $("legend").innerHTML = [["--amber-bg", "migration window"], ["--accent", "statement"], ["--red", "strong lock / blocked wait"], ["--amber", "weaker lock / migration waiting"], ["--read", "reads"], ["--write", "writes"]].map(([c, l]) => `<span><span class="sw" style="background:var(${c})"></span>${l}</span>`).join("");
+  $("tl-note").textContent = `Time is relative to the migration start. Locks sampled every ${Math.round((obs.interval || 0.05) * 1000)} ms (${obs.samples || 0} samples). Hover for details.`;
+}
+drawTimeline();
+let rt; addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(drawTimeline, 150); });
+</script>
+</body>
+</html>
